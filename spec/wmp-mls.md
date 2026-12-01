@@ -410,7 +410,7 @@ where `<group_id>` is the group identifier this specification already defines (S
 }
 ```
 
-The verifier's authenticity in a request whose `client_id` is a `did:mls` identifier is established exactly as for any other request — the request object's signature against its certificate chain and the verifier trust evaluation ([wmp-openid4x.md](wmp-openid4x.md) Section 7.4) — and never through the DID.
+The verifier's authenticity in a request whose `client_id` is a `did:mls` identifier is established exactly as for any other request — the request object's signature against its certificate chain and the verifier trust evaluation ([wmp-openid4x.md](wmp-openid4x.md) Section 7.4) — and never through the DID. The derived document is an internal construction: nothing requires it to be surfaced, and an implementation that never materializes the bytes — consuming only the resolution's consequence, the chain-routed signature and the empty verification set — is conforming.
 
 ### 9.2 The Audience Binding
 
@@ -426,7 +426,7 @@ The protocol already verifies everything that needs verifying:
 - the verifier's trust — the policy evaluation over the verified chain;
 - the group's membership and keys — the MLS layer's own machinery (KeyPackages, credentials, epochs — Sections 2 and 3), which a wallet meets at group-join time, never through the DID.
 
-A DID-document key resolution would duplicate none of this. The identifier is a name; the keys live in the MLS layer; the layer that needs them already has them. The empty `verificationMethod` list is what routes the request's signature check to the certificate chain: no DID key ever vouches for the verifier.
+A DID-document key resolution would duplicate none of this. The identifier is a name; the keys live in the MLS layer; the layer that needs them already has them. The empty `verificationMethod` list is what routes the request's signature check to the certificate chain: no DID key ever vouches for the verifier. An unsigned request in this shape is refused — a plain request carries no certificate chain and the derived document offers no verification method, so nothing would authenticate the verifier at all; a `did:mls` request MUST arrive as a signed request object.
 
 ### 9.4 The Session–Group Mapping
 
