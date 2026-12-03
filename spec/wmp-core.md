@@ -1037,6 +1037,8 @@ Recipients MAY acknowledge message receipt:
 
 Status values: `received`, `read`, `processed`, `failed`, `rejected`.
 
+A `failed` or `rejected` acknowledgment MAY carry `reason`, an object with the fields of `event_reason` ([wmp-evidence.md](wmp-evidence.md) §4.2.1).
+
 #### 5.3.1 Offline Delivery and Message Status
 
 When the `offline` capability is negotiated and a recipient is disconnected, the server queues messages for later delivery. The `wmp.message.status` notification provides sender visibility into the delivery lifecycle.

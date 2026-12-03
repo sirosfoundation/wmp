@@ -237,6 +237,7 @@ The `event_reason` object records why an event occurred, particularly for reject
 | `delegation_invalid` | `submission_rejected`, `delivery_failed` | Delegate authorization invalid or expired |
 | `plaintext_hash_missing` | `submission_rejected` | Encrypted submission lacks the `plaintext_hash` required by `require_plaintext_hash` (§2) |
 | `plaintext_hash_mismatch` | `delivery_failed` | Recipient rejected the message with `-31019`: decrypted plaintext did not match the sender's commitment |
+| `decryption_failed` | `delivery_failed` | Recipient could not decrypt the message |
 
 ### 4.3 Content Hash
 
