@@ -69,7 +69,7 @@ When participants in the same MLS group use different identifier schemes, each p
 
 ### 2.3 Key Packages
 
-Participants publish MLS KeyPackages at a well-known endpoint:
+Participants publish MLS KeyPackages at a well-known endpoint, or in-band through the session resolve (both below):
 
 **Well-known endpoint:**
 ```
@@ -92,6 +92,25 @@ GET /.well-known/mls-key-packages
 
 The well-known configuration document (see wmp-core.md Section 7.5.1) advertises this endpoint via the `mls_key_packages` field. Profiles MAY define alternative KeyPackage publication mechanisms (e.g., the DID discovery profile defines a `MLSKeyPackages` DID Document service entry; see wmp-core.md Section 7.5.4).
 
+**Session resolve.** A participant MAY publish KeyPackages in-band, through the generic metadata resolution mechanism ([wmp-core.md](wmp-core.md) §5.8), using resolution type `mls_key_packages`:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "res-kp-001",
+  "method": "wmp.resolve",
+  "params": {
+    "wmp": {"version": "0.1", "session_id": "ses-a1b2c3d4"},
+    "type": "mls_key_packages",
+    "uri": "ebcore:iso6523:0007:5567164818"
+  }
+}
+```
+
+The response `metadata` carries one or more KeyPackage entries of the same shape as the well-known endpoint's `key_packages` array. Resolution is session-scoped and single-use: the resolver MUST return a FRESH, previously-unpublished KeyPackage for each request. MLS KeyPackages are single-use (RFC 9420 §5.3) — a package consumed by one group creation (§3.1) or group add (§3.3) MUST NOT be handed out again.
+
+A participant MAY offer the session resolve as its only KeyPackage publication mechanism, with no well-known endpoint — a client MUST NOT assume the well-known route is served. The capability is advertised in the well-known configuration's `resolve.supported_types` ([wmp-core.md](wmp-core.md) §5.8.2).
+
 ## 3. Group Lifecycle
 
 ### 3.1 Group Creation
@@ -99,7 +118,7 @@ The well-known configuration document (see wmp-core.md Section 7.5.1) advertises
 When a session with `"encryption": "mls"` is created, the initiator:
 
 1. Creates a new MLS group.
-2. Fetches KeyPackages for all initial participants.
+2. Fetches KeyPackages for all initial participants (§2.3: the well-known endpoint or the session resolve).
 3. Generates Welcome messages for each participant.
 4. Distributes the Welcome messages and GroupInfo.
 
