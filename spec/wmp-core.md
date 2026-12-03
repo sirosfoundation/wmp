@@ -731,7 +731,7 @@ The session create result MAY include the responder's own `auth` object for mutu
 
 ```json
 {
-  "wmp": {"version": "0.1", "session_id": "ses-a1b2c3d4"},
+  "wmp": {"version": "0.1", "session_id": "ses-a1b2c3d4", "timestamp": "2026-04-29T10:15:30Z"},
   "capabilities": {...},
   "challenge": "ch-9f8e7d6c",
   "auth": {
@@ -743,7 +743,7 @@ The session create result MAY include the responder's own `auth` object for mutu
 }
 ```
 
-For mutual authentication, the initiator MAY include a `nonce` field in `wmp.session.create` params that the responder signs in its `auth` response.
+For mutual authentication, the initiator MAY include a `nonce` field in `wmp.session.create` params that the responder signs in its `auth` response. The `signature` is constructed as in §4.4.3, with the `nonce` as `challenge`, the responder's identifier as `sender` and the result's `wmp.timestamp` as `timestamp`.
 
 #### 4.4.6 Authentication and Identifier Schemes
 
