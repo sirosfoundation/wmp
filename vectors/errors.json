@@ -452,7 +452,7 @@
       "params": {
         "wmp": {
           "version": "0.1",
-          "sender": "did:key:z6MkpTHR8VNs5zAqHJirMbFdV"
+          "sender": "x509:san:dns:bob.example.com"
         },
         "participants": [
           "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"
@@ -462,9 +462,7 @@
           "mode": "tls"
         },
         "auth": {
-          "type": "signed_challenge",
-          "challenge": "c3a1",
-          "signature": "bad"
+          "type": "mtls"
         }
       }
     },
@@ -479,7 +477,7 @@
         }
       }
     },
-    "notes": "Invitation Section 5.4. The nonce is spent (Section 5.2, rule 2) and no session is created. The nonce is never a credential for a later request."
+    "notes": "Invitation Section 5.4. The sender is an x509 identifier and the create asks for mtls authentication, but the TLS connection presented no client certificate. The nonce is spent (Section 5.2, rule 2) and no session is created. The nonce is never a credential for a later request."
   },
   {
     "id": "error-invitation-join-session-mismatch",
@@ -492,7 +490,7 @@
       "params": {
         "wmp": {
           "version": "0.1",
-          "sender": "did:key:z6MkpTHR8VNs5zAqHJirMbFdV"
+          "sender": "x509:san:dns:bob.example.com"
         },
         "participants": [
           "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"
@@ -501,6 +499,9 @@
         "join_session_id": "ses-other999",
         "security": {
           "mode": "tls"
+        },
+        "auth": {
+          "type": "mtls"
         }
       }
     },
@@ -515,6 +516,6 @@
         }
       }
     },
-    "notes": "Invitation Section 5.3. The responder uses the session id stored with the invitation."
+    "notes": "Invitation Section 5.3. The invitation stored with the nonce names session ses-join001 and the TLS client certificate of x509:san:dns:bob.example.com verifies; join_session_id names ses-other999. The responder uses the stored session id and refuses the mismatch."
   }
 ]

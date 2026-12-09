@@ -292,7 +292,7 @@ The inviter's handler receives the `wmp.session.create` and:
 3. If valid, reserves the nonce atomically, so that concurrent creates with the same nonce let exactly one proceed (§8.3).
 4. Authenticates the invitee (§5.4). The nonce does not authenticate the invitee.
 5. Proceeds with normal session creation (capability negotiation, security mode selection).
-6. Settles the reservation by the rules of §5.2: the nonce is consumed (tombstoned) or released.
+6. Settles the reservation by the rules of §5.2: the nonce is consumed (tombstoned) or released. Session creation and any group-add are provisional until the consume is recorded durably (§5.2); they take effect only after it.
 7. Returns the session create result with `session_id`.
 
 The nonce proves that the invitee received the invitation. It is a precondition for the create, not a credential: it never authenticates a later request (§5.4).
@@ -361,7 +361,7 @@ When `invitation_nonce` is present in `wmp.session.create`:
 2. The create is refused for a reason that rests on the request or on the invitee: invalid params (`-32602`), a missing or failed credential (§5.4), a failed capability or security negotiation, or a `join_session_id` that does not match the invitation (§5.3). The nonce is consumed. A refusal that left the nonce usable would let a holder of the nonce probe the responder's state without limit.
 3. The create is refused for a reason that rests on the responder and does not depend on the invitee: the join session or group is not live, the store or a dependency is unavailable, or the request is rate limited. The reservation is released and the nonce stays valid until `expires_at`.
 
-**Store failure.** A responder MUST NOT make a consumed nonce valid again. If the store fails after the responder has recorded the consume, or the responder cannot tell whether the consume was recorded, the nonce stays consumed: the responder answers `-32603` (Internal error) and the invitation has to be reissued. If the store fails before the consume is recorded, the nonce stays valid, and the same `-32603` is the answer. A responder with a shared or replicated store MUST record the consume before it sends the session create result.
+**Store failure.** A responder MUST NOT make a consumed nonce valid again. If the store fails after the responder has recorded the consume, or the responder cannot tell whether the consume was recorded, the nonce stays consumed: the responder answers `-32603` (Internal error) and the invitation has to be reissued. If the store fails before the consume is recorded, the nonce stays valid, and the same `-32603` is the answer. A responder with a shared or replicated store MUST record the consume before it sends the session create result. Everything the create does (the new session, a join's participant-list change, an `mls.group.add`) is provisional until the consume is recorded: the responder records the consume first and then makes those effects visible. If recording fails, none of them has happened and a retry with the same nonce starts clean. If a step fails after the consume is recorded, the nonce stays consumed and the responder undoes the effects it made.
 
 When `invitation_nonce` is absent:
 
@@ -384,10 +384,11 @@ When the `wmp.session.create` includes `invitation_nonce` and `join_session_id`,
 
 A `wmp.session.create` that carries an `invitation_nonce` is authenticated like any other create (WMP Core §4.4). The nonce does not replace that.
 
-- The invitee authenticates as the identifier it sends in `wmp.sender`, by the mechanism of its identifier scheme (WMP Core §4.4.6): for a `did:key` or `did:jwk` sender, by challenge-response (WMP Core §4.4.3) in the same create, and for an `x509:*` sender, by `mtls` or `x5c`.
+- The invitee authenticates as the identifier it sends in `wmp.sender`, by the mechanism of its identifier scheme (WMP Core §4.4.6): for a `did:key` or `did:jwk` sender, by challenge-response (WMP Core §4.4.3), and for an `x509:*` sender, by `mtls` or `x5c`.
+- **Challenge-response.** The create names the nonce and carries no credential. The responder reserves the nonce and answers with a **pending** session and a `challenge` (WMP Core §4.4.3). A pending session accepts only `wmp.session.authenticate`; every other request on it is refused (WMP Core §8.2.1), and the invitation's session or group is not touched. The reservation is held until `wmp.session.authenticate` succeeds, fails, or the challenge expires (WMP Core §4.4.7). Success continues as §4.2 Step 6 describes. A failure or expiry settles the reservation by §5.2 rule 2: the nonce is consumed.
 - A responder that cannot authenticate the scheme of `wmp.sender` MUST refuse the create with `-31002` (and spends the nonce, §5.2 rule 2). It MUST NOT bind the session to the nonce, to a value derived from the nonce, or to an anonymous principal.
 - The session is bound to the principal that authenticated (WMP Core §8.7.1). Every later request is authenticated by that principal's credential. The nonce is of no use after the create, and a responder MUST NOT accept it, or any value derived from it, as a credential on a later request.
-- A create whose credential is missing or fails is refused with `-31002` and `data.reason: "invitation_credential_invalid"`, and the nonce is spent (§5.2, rule 2). The responder MUST NOT continue the create as an anonymous or unauthenticated session.
+- A create whose inline credential is missing or fails (for the types that carry one in the create: `bearer`, `dpop`, `mtls`, `x5c`), or a pending session that does not complete authentication, is refused with `-31002` and `data.reason: "invitation_credential_invalid"`, and the nonce is spent (§5.2, rule 2). The responder MUST NOT continue the create as an anonymous or unauthenticated session.
 
 ## 6. Security Considerations
 
