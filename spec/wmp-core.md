@@ -814,7 +814,7 @@ The payload, JCS-canonicalized before signing:
 4. Checks `iat` is within the clock-skew tolerance and `jti` has not been seen (when caching).
 5. Verifies the certificate chain (or resolves the `kid` against the DID Document) and matches the leaf certificate's SAN (or the key) to the session's authenticated identity (§8.7.1: the same principal).
 
-A proof that fails any check MUST be answered `401` (the HTTPS binding's refusal, wmp-transport §4.3.1).
+A proof that fails any check MUST be answered `401` (the HTTPS binding's refusal, wmp-transport §4.3.1), with one exception: a proof that itself verifies, presented for a session that does not exist or is owned by a different principal, is refused as for an unknown session (§8.7.1) — the indistinguishable session-ownership refusal of wmp-transport §4.3.1, `-31000` (Session not found) for a POST and `404` for a GET, never `401`. The proof authenticated the request; the session, not the credential, is what is refused.
 
 **When required:** a deployment whose transport carries the credential at TLS (`mtls`) does not need per-request proofs — the TLS certificate IS the per-request credential (§8.7.1). A deployment that terminates TLS without forwarding the client certificate and accepts `x5c`- or `signed_challenge`-authenticated sessions MUST require per-request proofs on every HTTPS request after the session create. The deployment's well-known configuration document SHOULD advertise this requirement (the `security_modes` field already names the transport's modes).
 
