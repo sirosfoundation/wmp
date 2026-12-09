@@ -284,7 +284,14 @@ Evidence is delivered as follows:
 
 Evidence MAY also be delivered to additional parties specified in the session's `evidence` capability parameters.
 
-**Evidence another relay generated.** The original sender normally talks only to its own relay. When a relay passes on a notification of an event that another relay generated, it sends its own `wmp.evidence.notify`, signed with its own key (`wmp.sender` is that relay). The generator's evidence is not re-signed and is not altered: `evidence_issuer` names the generator, and the generator's signed record is carried in the notification or is available from the generator's repository (Section 6), so that a recipient verifies it on its own. A relay MUST NOT put the generator's `signature` or `timestamp_token` on a notification it signs itself, and MUST NOT pass on evidence it received over a hop that is not WMP (for example an AS4 receipt) as though the other party had generated a WMP notification: it records it as evidence its own relay observed, with the receipt as the evidence.
+**Evidence another relay generated.** The original sender normally talks only to its own relay. When a relay passes on a notification of an event that another relay generated, it sends its own `wmp.evidence.notify`, signed with its own key (`wmp.sender` is that relay). The generator's evidence is not re-signed and is not altered: `evidence_issuer` names the generator, and the generator's signed record is carried in the notification as `generator_record` or is named by `evidence_ref`, so that a recipient verifies it on its own (below). Two optional members of the payload carry the generator's proof:
+
+| Member | Type | Description |
+|--------|------|-------------|
+| `generator_record` | object | The generator's own `wmp.evidence.notify` `params`, exactly as the generator signed them: its `wmp` object with its `signature`, `timestamp_token` and `x5c`, and its evidence payload, byte-for-byte JCS-identical so that its Section 4.4 signature verifies. |
+| `evidence_ref` | object | `{ "repository": "<https URL of the generator's evidence repository>", "evidence_id": "<the evidence identifier in that repository>" }` (Section 6). A recipient that has no `generator_record` retrieves the record from the repository. |
+
+A notification carries `generator_record`, `evidence_ref`, or both. A recipient that gets neither treats the generator's evidence as not proven, and its own relay's notification as evidence of what that relay observed. A relay MUST NOT put the generator's `signature` or `timestamp_token` on a notification it signs itself, and MUST NOT pass on evidence it received over a hop that is not WMP (for example an AS4 receipt) as though the other party had generated a WMP notification: it records it as evidence its own relay observed, with the receipt as the evidence.
 
 ### 5.2 Evidence Delivery via Existing Sessions
 
