@@ -816,6 +816,10 @@ The payload, JCS-canonicalized before signing:
 
 A proof that fails any check MUST be answered `401` (the HTTPS binding's refusal, wmp-transport §4.3.1), with one exception: a proof that itself verifies, presented for a session that does not exist or is owned by a different principal, is refused as for an unknown session (§8.7.1) — the indistinguishable session-ownership refusal of wmp-transport §4.3.1, `-31000` (Session not found) for a POST and `404` for a GET, never `401`. The proof authenticated the request; the session, not the credential, is what is refused.
 
+**Chain length.** A receiver MUST bound the length of `x5c`. It MUST accept chains of up to 4 certificates (leaf first) and MAY accept more; it refuses a longer chain as for any failed check. A sender SHOULD NOT send more than 4.
+
+**Replay cache.** A receiver MUST reject a `jti` it has already accepted within the `iat` window. The cache lives in the store shared by every instance that serves the session, so that a replay to another instance is detected; an entry is kept for twice the clock-skew tolerance. A receiver whose cache is unavailable refuses the request with HTTP `503` and does not accept the proof unchecked.
+
 **When required:** a deployment whose transport carries the credential at TLS (`mtls`) does not need per-request proofs — the TLS certificate IS the per-request credential (§8.7.1). A deployment that terminates TLS without forwarding the client certificate and accepts `x5c`- or `signed_challenge`-authenticated sessions MUST require per-request proofs on every HTTPS request after the session create. The deployment's well-known configuration document SHOULD advertise this requirement (the `security_modes` field already names the transport's modes).
 
 ### 4.5 Session Resumption
@@ -2383,6 +2387,23 @@ Session participants MUST authenticate during or immediately after session creat
 - Bearer tokens MUST have bounded lifetime and appropriate audience restrictions.
 
 Profiles MAY define additional authentication mechanisms. For example, the DID discovery profile (Section 7.5.4) enables authentication via DID Document verification keys using the `signed_challenge` auth type.
+
+#### 8.2.1 Missing and invalid credentials
+
+A responder fails closed on credentials:
+
+- A request on a binding that requires authentication (Section 8.7.1) and carries no credential is refused. On HTTPS the response is `401`; on a binding with no HTTP status the JSON-RPC error is `-31002` (Not authorized).
+- A request whose credential does not verify (signature, audience, expiry, issuer, proof, certificate chain) is refused the same way. The responder MUST NOT run it anonymously, as a default principal, or as the subject named by an unverified token.
+- A `wmp.session.create` is refused the same way and no session is created. A create with an `invitation_nonce` follows [wmp-invitation.md](wmp-invitation.md) Section 5.4.
+- A responder with no verifier configured for a credential type (no authorization server for bearer tokens, no trust anchor for `x5c`) refuses credentials of that type.
+
+**Development mode.** A deployment MAY offer a mode that accepts an unverified bearer string as the subject, only when every one of these holds: it is enabled by explicit configuration whose default is off; it logs a warning when it starts and for every session it creates; it is never advertised in the well-known configuration; and it is never used with `mls` security mode, evidence, signing or any capability whose guarantees rest on authentication. A deployment in this mode does not claim conformance.
+
+#### 8.2.2 Trust anchors and identifier prefixes
+
+A deployment configures each trust anchor (for `x5c`, `mtls`, DPoP chains and DID methods) with the identifier prefixes it may vouch for, for example `x509:san:dns:*.example.eu`. A principal whose identifier is outside the prefixes of the anchor that vouches for its credential is refused as in Section 8.2.1. An anchor configured with no prefixes vouches for nothing. A deployment that deliberately lets every anchor vouch for every identifier states that in its configuration and documentation; it is not the default.
+
+**Gates apply to every principal type.** A deployment that gates bearer principals (an allow-list, a revocation or token-issued-at cutoff, tenant access) gates every other principal type too. A gate whose input a principal cannot carry (a DPoP proof carries no tenant claim and no token issued-at time) takes its value from the configuration of the trust anchor that vouched for the principal (Section 8.2.2), and when that configuration has no value the gate refuses. A gate MUST NOT pass because its input is absent.
 
 ### 8.3 Authorization
 
