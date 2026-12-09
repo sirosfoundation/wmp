@@ -375,11 +375,12 @@ WMP extends the standard JSON-RPC 2.0 error code space:
 | -31018 | Policy unsupported | One or more applicable policies cannot be enforced |
 | -31019 | Plaintext hash mismatch | Decrypted plaintext does not match the sender's `plaintext_hash` commitment (§5.2.1) |
 | -31020 | Issuer not entitled | The issuer of an OID4VCI offer is not registered to issue the credential configurations it offers (OpenID4x Section 3.1.6) |
+| -31021 | (reserved) | Not assigned. Reserved; an implementation MUST NOT use it for another meaning |
 | -31022 | Group not found | The MLS group named by `group_id` is unknown to the relay, or the sender is not a member of it |
 
 #### 3.8.0 MLS methods without a group
 
-A `wmp.mls.*` request in a session whose security mode is not `mls` is refused with `-31005` and `data` `{"unsupported": "mls"}`. In an `mls` session, a request that names a `group_id` the session does not hold, or that names none when the method needs one, is refused with `-31022` (Group not found). `-31004` is for a failure while processing a message for a group that is known (a malformed Commit, a wrong epoch).
+A `wmp.mls.*` request in a session whose negotiated security mode does not establish MLS (neither `mls` nor `mls-optional`, Section 4.2.3) is refused with `-31005` and `data` `{"unsupported": "mls"}`. In a session whose mode does establish MLS, a method that acts on an existing group (everything except `wmp.mls.group.create`, which introduces a new `group_id`) is refused with `-31022` (Group not found) when it names a `group_id` the session does not hold, or names none. `-31004` is for a failure while processing a message for a group that is known (a malformed Commit, a wrong epoch).
 
 #### 3.8.1 `-31005` Capability not supported
 
@@ -917,9 +918,13 @@ Point-to-point messages within a session:
 }
 ```
 
+<<<<<<< HEAD
 **Sender and recipients.** `wmp.sender` MUST equal the participant identifier of the authenticated principal that the session is bound to (Section 8.7.1). A responder that receives a `wmp.message.deliver` whose `wmp.sender` differs refuses it with `-31002` (Not authorized) and does not store or forward it; relays forwarding for another participant follow Section 8.7.3. `to` is a list of participant identifiers (Section 7.4), never session identifiers. Each MUST name a participant of the session; one that does not is refused with `-31008` (Participant not found), and no recipient receives the message.
 
 A responder that only orchestrates flows for its client, with no other participant in the session to deliver to (for example a wallet backend in a `tls` session with the wallet as the only participant), has no recipient for a `wmp.message.deliver`. When such a responder receives a `wmp.message.deliver` **request** (one that carries an `id`) it MUST answer `-31008` (Participant not found) and MUST NOT hand the message to its flow engine; it does not acknowledge it. It handles an inbound `wmp.message.ack` or `wmp.message.status` notification by logging it and counting it in a metric, not by routing it to the flow engine, and sends no response.
+=======
+A responder that only orchestrates flows for its client, with no other participant in the session to deliver to (for example a wallet backend in a `tls` session with the wallet as the only participant), has no recipient for a `wmp.message.deliver`. When such a responder receives a `wmp.message.deliver` **request** (one that carries an `id`) it MUST NOT hand the message to its flow engine and does not acknowledge it. It answers `-31005` (Capability not supported) with `data` `{"unsupported": "messaging"}` when the session did not negotiate `messaging` (Section 3.8.1 and Section 10.3), and `-31008` (Participant not found) when the session negotiated `messaging` and has no recipient. It handles an inbound `wmp.message.ack` or `wmp.message.status` notification by logging it and counting it in a metric, not by routing it to the flow engine, and sends no response.
+>>>>>>> origin/main
 
 ### 5.2 Group Messages
 

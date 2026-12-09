@@ -310,7 +310,7 @@
   },
   {
     "id": "error-deliver-to-orchestrator-no-participant",
-    "description": "A wmp.message.deliver request to a flow-orchestrating responder with no other participant is -31008.",
+    "description": "A wmp.message.deliver request in a session that did not negotiate messaging is -31005, not -31008.",
     "conformance_level": "basic",
     "input": {
       "jsonrpc": "2.0",
@@ -333,11 +333,45 @@
       "jsonrpc": "2.0",
       "id": "msg-err-008",
       "error": {
+        "code": -31005,
+        "message": "Capability not supported",
+        "data": {
+          "unsupported": "messaging"
+        }
+      }
+    },
+    "notes": "Core Section 5.1 and Section 3.8.1. Session ses-orch001 is a tls session whose only participant is the wallet, served by an orchestrator that runs flows and routes no messages; it negotiated flows and sign but not messaging. The message is not handed to the flow engine and is not acknowledged. An inbound wmp.message.ack or wmp.message.status notification to such a responder is logged and counted, produces no response, and is not routed to the flow engine. Contrast with error-deliver-to-orchestrator-no-recipient."
+  },
+  {
+    "id": "error-deliver-to-orchestrator-no-recipient",
+    "description": "A wmp.message.deliver request in a session that negotiated messaging and has no recipient is -31008.",
+    "conformance_level": "basic",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "msg-err-008b",
+      "method": "wmp.message.deliver",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "session_id": "ses-orch002",
+          "sender": "x509:san:dns:alice.example.com"
+        },
+        "to": [
+          "x509:san:dns:bob.example.com"
+        ],
+        "content_type": "text/plain",
+        "body": "Hello"
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "msg-err-008b",
+      "error": {
         "code": -31008,
         "message": "Participant not found"
       }
     },
-    "notes": "Core Section 5.1. Session ses-orch001 is a tls session whose only participant is the wallet, served by an orchestrator that runs flows and routes no messages. The message is not handed to the flow engine and is not acknowledged. An inbound wmp.message.ack or wmp.message.status notification to such a responder is logged and counted, produces no response, and is not routed to the flow engine."
+    "notes": "Core Section 5.1. Session ses-orch002 negotiated messaging but holds no participant the message can be delivered to. The message is not handed to the flow engine and is not acknowledged."
   },
   {
     "id": "error-plaintext-hash-mismatch",
