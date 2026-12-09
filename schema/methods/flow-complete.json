@@ -38,7 +38,6 @@
               ] },
             "satisfiable": { "type": "boolean", "description": "match flows: true if the wallet can satisfy the verifier's DCQL query. The closed set for a match result is in match-result.json, selected by the flow type, not by this member (openid4x 3.3.2, 3.3.3)." },
             "satisfiable_query_ids": { "type": "array", "items": { "type": "string" }, "uniqueItems": true, "description": "match flows: ids of the verifier's own credential queries the wallet can satisfy. That each is an id of the query is checked by the orchestrator, which holds the query." },
-            "selection_handle": { "type": "string", "minLength": 22, "pattern": "^([A-Za-z0-9_-]{4})*([A-Za-z0-9_-]{2,3})?$", "not": { "pattern": "\\n$" }, "description": "match flows: opaque per-flow wallet-chosen handle, at least 128 bits, base64url." },
             "code": { "enum": ["no_match", "insufficient", "error"], "description": "match flows: the whole reason when satisfiable is false." },
             "redacted_members": { "type": "array", "items": { "enum": ["dpop_jwk", "dpop_key_id", "refresh_token"] }, "uniqueItems": true, "minItems": 1, "description": "Set only on a replayed completion: the secret members withheld from the retained copy." }
           },
