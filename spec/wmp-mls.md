@@ -81,7 +81,7 @@ GET /.well-known/mls-key-packages
 {
   "key_packages": [
     {
-      "id": "kp-001",
+      "id": "<base64url KeyPackageRef>",
       "cipher_suite": 1,
       "key_package": "<base64url-encoded MLS KeyPackage>",
       "expires": "2026-05-29T00:00:00Z"
@@ -89,6 +89,8 @@ GET /.well-known/mls-key-packages
   ]
 }
 ```
+
+`id` is the KeyPackageRef of the KeyPackage (RFC 9420 Section 5.2), base64url without padding. It is the same value a Welcome carries to name the KeyPackage it used, so a KeyPackage has one name. A publisher or consumer that needs to remove or replace a published KeyPackage names it by this `id`. The recipient of a list MUST NOT trust `id`: it recomputes the KeyPackageRef from `key_package` and treats an entry whose `id` differs as invalid.
 
 The well-known configuration document (see wmp-core.md Section 7.5.1) advertises this endpoint via the `mls_key_packages` field. Profiles MAY define alternative KeyPackage publication mechanisms (e.g., the DID discovery profile defines a `MLSKeyPackages` DID Document service entry; see wmp-core.md Section 7.5.4).
 

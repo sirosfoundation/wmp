@@ -172,7 +172,11 @@ class FlowCompleteVectors(unittest.TestCase):
         self.assertGreaterEqual(len(vs), 10)
         refused = 0
         for v in vs:
-            errs = errors("methods/flow-complete.json", v["input"])
+            if v["id"].startswith("flow-match-"):
+                # a match result is checked by the schema chosen by flow type (openid4x 3.3.3)
+                errs = errors("methods/match-result.json", v["input"]["params"]["result"])
+            else:
+                errs = errors("methods/flow-complete.json", v["input"])
             if v.get("must_refuse"):
                 refused += 1
                 self.assertNotEqual(errs, [], v["id"] + " must be refused")
@@ -189,10 +193,10 @@ class FlowCompleteMatchResult(unittest.TestCase):
                 "params": {"wmp": WMP, "flow_id": "f1-match", "result": result}}
 
     def ok(self, result):
-        self.assertEqual(errors("methods/flow-complete.json", self.msg(result)), [])
+        self.assertEqual(errors("methods/match-result.json", result), [])
 
     def bad(self, result):
-        self.assertNotEqual(errors("methods/flow-complete.json", self.msg(result)), [], result)
+        self.assertNotEqual(errors("methods/match-result.json", result), [], result)
 
     def test_valid(self):
         self.ok({"satisfiable": True, "satisfiable_query_ids": ["pid"],
