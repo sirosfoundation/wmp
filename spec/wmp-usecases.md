@@ -131,8 +131,7 @@ Agent                   Relay            User's Wallet
   │<──────────────────────│    params: {       │
   │                       │     consent: true, │
   │                       │     selections: [{ │
-  │                       │      query_id,     │
-  │                       │      selection_handle}]}
+  │                       │      query_id}]}   │
   │                       │                    │
   │                       │<── wmp.flow.complete
   │<──────────────────────│   {vp_token: "..."}│

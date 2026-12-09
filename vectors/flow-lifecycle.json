@@ -1340,7 +1340,7 @@
  },
  {
   "id": "flow-match-satisfiable",
-  "description": "Local match: the wallet reports which of the verifier's query ids it can satisfy, plus an opaque handle.",
+  "description": "Local match: the wallet reports which of the verifier's query ids it can satisfy.",
   "conformance_level": "flows",
   "input": [
    {
@@ -1384,7 +1384,7 @@
     }
    },
    {
-    "step": "wallet answers with query ids and a handle only it understands",
+    "step": "wallet answers with query ids only",
     "message": {
      "jsonrpc": "2.0",
      "method": "wmp.flow.complete",
@@ -1398,14 +1398,13 @@
        "satisfiable": true,
        "satisfiable_query_ids": [
         "pid"
-       ],
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ"
+       ]
       }
      }
     }
    }
   ],
-  "notes": "openid4x Section 3.3. The start carries only verifier data. The result is a closed set: satisfiable, satisfiable_query_ids, selection_handle, code."
+  "notes": "openid4x Section 3.3. The start carries only verifier data. The result is a closed set: satisfiable, satisfiable_query_ids, code."
  },
  {
   "id": "flow-match-not-satisfiable",
@@ -2196,7 +2195,7 @@
  },
  {
   "id": "flow-select-credentials-consent",
-  "description": "select_credentials: the user consents; one selection names the verifier's query id and the match handle.",
+  "description": "select_credentials: the user consents; one selection names the verifier's query id.",
   "conformance_level": "flows",
   "input": {
    "jsonrpc": "2.0",
@@ -2214,14 +2213,13 @@
      "consent": true,
      "selections": [
       {
-       "query_id": "pid",
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ"
+       "query_id": "pid"
       }
      ]
     }
    }
   },
-  "notes": "openid4x Section 3.2.3.1. The params are a closed set: consent and selections of {query_id, selection_handle}. The orchestrator learns neither the credential nor the claims; the wallet bounds disclosure by the verifier's query."
+  "notes": "openid4x Section 3.2.3.1. The params are a closed set: consent and selections of {query_id}. The orchestrator learns neither the credential nor the claims; the wallet bounds disclosure by the verifier's query."
  },
  {
   "id": "flow-select-credentials-decline",
@@ -2267,7 +2265,6 @@
      "selections": [
       {
        "query_id": "pid",
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ",
        "credential_id": "cred-001"
       }
      ]
@@ -2279,7 +2276,7 @@
  },
  {
   "id": "flow-select-credentials-refused-old-shape",
-  "description": "Negative: the pre-redesign shape, credential_id plus disclosed_claims in a selection and no query_id or handle.",
+  "description": "Negative: the pre-redesign shape, credential_id plus disclosed_claims in a selection and no query_id.",
   "conformance_level": "flows",
   "input": {
    "jsonrpc": "2.0",
@@ -2332,7 +2329,6 @@
      "selections": [
       {
        "query_id": "pid",
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ",
        "disclosed_claims": [
         "given_name"
        ]
@@ -2365,7 +2361,6 @@
      "selections": [
       {
        "query_id": "pid",
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ",
        "vct": "urn:eudi:pid:1"
       }
      ]
@@ -2396,7 +2391,6 @@
      "selections": [
       {
        "query_id": "pid",
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ",
        "format": "dc+sd-jwt"
       }
      ]
@@ -2427,7 +2421,6 @@
      "selections": [
       {
        "query_id": "pid",
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ",
        "claims": {
         "given_name": "Anna"
        }
@@ -2460,7 +2453,6 @@
      "selections": [
       {
        "query_id": "pid",
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ",
        "label": "my passport"
       }
      ]
@@ -2491,7 +2483,6 @@
      "selections": [
       {
        "query_id": "pid",
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ",
        "x_extension": 1
       }
      ]
@@ -2521,8 +2512,7 @@
      "consent": true,
      "selections": [
       {
-       "query_id": "pid",
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ"
+       "query_id": "pid"
       }
      ],
      "credentials": [
@@ -2535,35 +2525,6 @@
   },
   "must_refuse": true,
   "notes": "Closed set at the params level. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
- },
- {
-  "id": "flow-select-credentials-refused-missing-handle",
-  "description": "Negative: a selection without selection_handle.",
-  "conformance_level": "flows",
-  "input": {
-   "jsonrpc": "2.0",
-   "id": "vp-action-012",
-   "method": "wmp.flow.action",
-   "params": {
-    "wmp": {
-     "version": "0.1",
-     "session_id": "ses-a1b2c3d4",
-     "sender": "did:web:alice.example.com"
-    },
-    "flow_id": "flow-vp-001",
-    "action": "select_credentials",
-    "params": {
-     "consent": true,
-     "selections": [
-      {
-       "query_id": "pid"
-      }
-     ]
-    }
-   }
-  },
-  "must_refuse": true,
-  "notes": "Both members of a selection are required. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
  },
  {
   "id": "flow-select-credentials-refused-missing-query-id",
@@ -2584,165 +2545,13 @@
     "params": {
      "consent": true,
      "selections": [
-      {
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ"
-      }
+      {}
      ]
     }
    }
   },
   "must_refuse": true,
   "notes": "Both members of a selection are required. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
- },
- {
-  "id": "flow-select-credentials-refused-handle-too-short",
-  "description": "Negative: a handle shorter than 22 characters (128 bits).",
-  "conformance_level": "flows",
-  "input": {
-   "jsonrpc": "2.0",
-   "id": "vp-action-014",
-   "method": "wmp.flow.action",
-   "params": {
-    "wmp": {
-     "version": "0.1",
-     "session_id": "ses-a1b2c3d4",
-     "sender": "did:web:alice.example.com"
-    },
-    "flow_id": "flow-vp-001",
-    "action": "select_credentials",
-    "params": {
-     "consent": true,
-     "selections": [
-      {
-       "query_id": "pid",
-       "selection_handle": "c2hvcnQ"
-      }
-     ]
-    }
-   }
-  },
-  "must_refuse": true,
-  "notes": "Handle format as in match-result.json. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
- },
- {
-  "id": "flow-select-credentials-refused-handle-padded",
-  "description": "Negative: a handle with base64 padding.",
-  "conformance_level": "flows",
-  "input": {
-   "jsonrpc": "2.0",
-   "id": "vp-action-015",
-   "method": "wmp.flow.action",
-   "params": {
-    "wmp": {
-     "version": "0.1",
-     "session_id": "ses-a1b2c3d4",
-     "sender": "did:web:alice.example.com"
-    },
-    "flow_id": "flow-vp-001",
-    "action": "select_credentials",
-    "params": {
-     "consent": true,
-     "selections": [
-      {
-       "query_id": "pid",
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ=="
-      }
-     ]
-    }
-   }
-  },
-  "must_refuse": true,
-  "notes": "Unpadded base64url only. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
- },
- {
-  "id": "flow-select-credentials-refused-handle-bad-alphabet",
-  "description": "Negative: a handle with a character outside the base64url alphabet.",
-  "conformance_level": "flows",
-  "input": {
-   "jsonrpc": "2.0",
-   "id": "vp-action-016",
-   "method": "wmp.flow.action",
-   "params": {
-    "wmp": {
-     "version": "0.1",
-     "session_id": "ses-a1b2c3d4",
-     "sender": "did:web:alice.example.com"
-    },
-    "flow_id": "flow-vp-001",
-    "action": "select_credentials",
-    "params": {
-     "consent": true,
-     "selections": [
-      {
-       "query_id": "pid",
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQ+b25seQ"
-      }
-     ]
-    }
-   }
-  },
-  "must_refuse": true,
-  "notes": "Base64url alphabet only. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
- },
- {
-  "id": "flow-select-credentials-refused-handle-impossible-length",
-  "description": "Negative: a handle of 25 characters, impossible for unpadded base64url.",
-  "conformance_level": "flows",
-  "input": {
-   "jsonrpc": "2.0",
-   "id": "vp-action-017",
-   "method": "wmp.flow.action",
-   "params": {
-    "wmp": {
-     "version": "0.1",
-     "session_id": "ses-a1b2c3d4",
-     "sender": "did:web:alice.example.com"
-    },
-    "flow_id": "flow-vp-001",
-    "action": "select_credentials",
-    "params": {
-     "consent": true,
-     "selections": [
-      {
-       "query_id": "pid",
-       "selection_handle": "AAAAAAAAAAAAAAAAAAAAAAAAA"
-      }
-     ]
-    }
-   }
-  },
-  "must_refuse": true,
-  "notes": "Length 1 mod 4 cannot occur. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
- },
- {
-  "id": "flow-select-credentials-refused-handle-not-string",
-  "description": "Negative: a handle that is not a string.",
-  "conformance_level": "flows",
-  "input": {
-   "jsonrpc": "2.0",
-   "id": "vp-action-018",
-   "method": "wmp.flow.action",
-   "params": {
-    "wmp": {
-     "version": "0.1",
-     "session_id": "ses-a1b2c3d4",
-     "sender": "did:web:alice.example.com"
-    },
-    "flow_id": "flow-vp-001",
-    "action": "select_credentials",
-    "params": {
-     "consent": true,
-     "selections": [
-      {
-       "query_id": "pid",
-       "selection_handle": 1234567890123456789012
-      }
-     ]
-    }
-   }
-  },
-  "must_refuse": true,
-  "notes": "Type check. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
  },
  {
   "id": "flow-select-credentials-refused-consent-not-boolean",
@@ -2764,8 +2573,7 @@
      "consent": "true",
      "selections": [
       {
-       "query_id": "pid",
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ"
+       "query_id": "pid"
       }
      ]
     }
@@ -2793,8 +2601,7 @@
     "params": {
      "selections": [
       {
-       "query_id": "pid",
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ"
+       "query_id": "pid"
       }
      ]
     }
@@ -2848,8 +2655,7 @@
      "consent": false,
      "selections": [
       {
-       "query_id": "pid",
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ"
+       "query_id": "pid"
       }
      ]
     }
@@ -2878,8 +2684,7 @@
      "consent": true,
      "selections": [
       {
-       "query_id": "my pid!",
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ"
+       "query_id": "my pid!"
       }
      ]
     }
@@ -2887,36 +2692,6 @@
   },
   "must_refuse": true,
   "notes": "A query id has no whitespace or control characters (DCQL ids are alphanumeric, underscore or hyphen; Presentation Exchange descriptor ids are arbitrary strings). That a well-formed query_id occurs in the verifier's query, and is not repeated, is checked by the orchestrator, not by the schema. A conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
- },
- {
-  "id": "flow-select-credentials-refused-handle-trailing-newline",
-  "description": "Negative: a handle followed by a line terminator.",
-  "conformance_level": "flows",
-  "input": {
-   "jsonrpc": "2.0",
-   "id": "vp-action-900",
-   "method": "wmp.flow.action",
-   "params": {
-    "wmp": {
-     "version": "0.1",
-     "session_id": "ses-a1b2c3d4",
-     "sender": "did:web:alice.example.com"
-    },
-    "flow_id": "flow-vp-001",
-    "action": "select_credentials",
-    "params": {
-     "consent": true,
-     "selections": [
-      {
-       "query_id": "pid",
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ\n"
-      }
-     ]
-    }
-   }
-  },
-  "must_refuse": true,
-  "notes": "The alphabet check covers the whole string; a trailing newline is not base64url. A conforming orchestrator refuses it by answering the action request with a correlated JSON-RPC error -32602 without data, and ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params; it reports access_denied to the verifier and does not log, store or forward the offending members."
  },
  {
   "id": "flow-select-credentials-refused-query-id-trailing-newline",
@@ -2938,8 +2713,7 @@
      "consent": true,
      "selections": [
       {
-       "query_id": "pid\n",
-       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ"
+       "query_id": "pid\n"
       }
      ]
     }
@@ -2947,6 +2721,36 @@
   },
   "must_refuse": true,
   "notes": "The id check covers the whole string. A conforming orchestrator refuses it by answering the action request with a correlated JSON-RPC error -32602 without data, and ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params; it reports access_denied to the verifier and does not log, store or forward the offending members."
+ },
+ {
+  "id": "flow-select-credentials-refused-selection-handle",
+  "description": "Negative: a selection that carries a selection_handle, a member the protocol no longer has.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "vp-action-012",
+   "method": "wmp.flow.action",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:alice.example.com"
+    },
+    "flow_id": "flow-vp-001",
+    "action": "select_credentials",
+    "params": {
+     "consent": true,
+     "selections": [
+      {
+       "query_id": "pid",
+       "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ"
+      }
+     ]
+    }
+   }
+  },
+  "must_refuse": true,
+  "notes": "openid4x Section 3.2.3.1. A selection is {query_id} and nothing else: the wallet keys its recorded selection on the oid4vp flow id. selection_handle was removed; it is an unknown member of a closed set, so a conforming orchestrator refuses it by ending the parent oid4vp flow with a terminal wmp.flow.error code -32602 whose data echoes nothing of the params, reports access_denied to the verifier, and does not log, store or forward the offending members."
  },
  {
   "id": "flow-vci-issuer-entitlement-warn",

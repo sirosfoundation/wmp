@@ -419,7 +419,7 @@ The `oid4vp` flow is a *verifier-initiated* credential query: the verifier speci
 
 | Action | Description | Parameters |
 |--------|-------------|------------|
-| `select_credentials` | Record the user's decision to disclose, per credential query of the verifier's request (Section 3.2.3.1) | `consent`: bool, `selections`: `{query_id, selection_handle}` objects |
+| `select_credentials` | Record the user's decision to disclose, per credential query of the verifier's request (Section 3.2.3.1) | `consent`: bool, `selections`: `{query_id}` objects |
 | `cancel` | Cancel the flow | `reason`: string (optional) |
 
 **Consent and selection:**
@@ -437,8 +437,7 @@ The `oid4vp` flow is a *verifier-initiated* credential query: the verifier speci
       "consent": true,
       "selections": [
         {
-          "query_id": "pid",
-          "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ"
+          "query_id": "pid"
         }
       ]
     }
@@ -455,12 +454,13 @@ The `params` of a `select_credentials` action have exactly these members:
 | `consent` | boolean | REQUIRED | `true` if the user consents to the disclosure described by `selections`; `false` if the user declines |
 | `selections` | object[] | REQUIRED when `consent` is `true` (at least one element), otherwise absent or empty | One element per credential query the user consents to answer |
 
-Each element of `selections` has exactly these members, both REQUIRED:
+Each element of `selections` has exactly this member, REQUIRED:
 
 | Member | Type | Description |
 |--------|------|-------------|
 | `query_id` | string | The `id` of a credential query in the DCQL query of the verifier's own request; for a request that carries a `presentation_definition` instead of a DCQL query (Section 3.2.1), the `id` of one of its `input_descriptors` (an arbitrary string there, so the form check is only: 1 to 256 characters, no ASCII or Unicode whitespace, no C0 or C1 control characters and no zero-width or byte-order-mark characters, as the pattern in the schema spells out). It MUST occur in the verifier's request, and at most once in `selections` |
-| `selection_handle` | string | The opaque per-flow handle, the same value in every element. It is the handle of the `match` result (Section 3.3.2), unchanged, when the result carried one; otherwise (no `match` flow ran, or its result omitted the handle) the wallet chooses one for this flow at this point by the rules of Section 3.3.2. 22 or more base64url characters without padding (the pattern of `schema/methods/match-result.json`) |
+
+The wallet records the user's selection when it sends this action, keyed on the `flow_id` of the `oid4vp` flow. Every later message about the selection names that flow (`parent_flow_id` of the `match` and `sign_presentation` flows), so the protocol carries no other key for it, and the wallet trusts only its own record.
 
 The orchestrator learns that the user consented, and for which of the verifier's own query ids. It does not learn which credential the user chose for a query, how many credentials could answer it, or which claims are disclosed.
 
@@ -468,11 +468,11 @@ The orchestrator learns that the user consented, and for which of the verifier's
 
 **Closed set.** `params` of `select_credentials` and each element of `selections` are closed: nothing but the members above may be present. In particular they MUST NOT carry, in any member or at any depth: a credential identifier, `credential_id`, `disclosed_claims` or any other claim name, path or value, a disclosure, a credential or any part of one, `vct`, `doctype`, a credential `format`, an issuer or trust-anchor identity, a count of credentials, or free text. An orchestrator MUST NOT ask a wallet for such data in this action. The rule of WMP Core Section 9.5 that unknown members are ignored does not apply here, because ignoring a member would still have received it.
 
-The orchestrator validates `params` against `schema/methods/select-credentials-params.json`, selected by the `action` of a flow it recorded as `oid4vp`, never by members of the params. It MUST refuse `params` that have a member other than those above, whose members have the wrong type, whose `selection_handle` is not of the form above, differs between elements, or (when the `match` result for this request carried a handle) differs from that handle, or whose `query_id` is not an `id` in the verifier's request or is repeated; and `selections` that is present and non-empty when `consent` is `false`, or empty or absent when it is `true`. It refuses by ending the `oid4vp` flow with a terminal `wmp.flow.error` on that flow, code `-32602` (Invalid params), whose `data` MUST NOT echo any member of the offending params, and reports `access_denied` to the verifier as in Section 3.2.6 (no `error_description`). The `wmp.flow.action` is a request and the wallet awaits its response, so the orchestrator MUST also answer it with a correlated JSON-RPC error response, code `-32602` and no `data`; the terminal `wmp.flow.error` is a separate notification and does not answer the request. The orchestrator MUST NOT log, store or forward the offending members, and MUST NOT act on a part of refused params.
+The orchestrator validates `params` against `schema/methods/select-credentials-params.json`, selected by the `action` of a flow it recorded as `oid4vp`, never by members of the params. It MUST refuse `params` that have a member other than those above, whose members have the wrong type, or whose `query_id` is not an `id` in the verifier's request or is repeated; and `selections` that is present and non-empty when `consent` is `false`, or empty or absent when it is `true`. It refuses by ending the `oid4vp` flow with a terminal `wmp.flow.error` on that flow, code `-32602` (Invalid params), whose `data` MUST NOT echo any member of the offending params, and reports `access_denied` to the verifier as in Section 3.2.6 (no `error_description`). The `wmp.flow.action` is a request and the wallet awaits its response, so the orchestrator MUST also answer it with a correlated JSON-RPC error response, code `-32602` and no `data`; the terminal `wmp.flow.error` is a separate notification and does not answer the request. The orchestrator MUST NOT log, store or forward the offending members, and MUST NOT act on a part of refused params.
 
 When `consent` is `false` the orchestrator ends the flow as for a user who declined (Section 3.2.6); it does not start a `sign_presentation` sub-flow.
 
-**One naming, everywhere.** The names above are final and are the same on every wire that carries this decision, including an orchestrator's own client protocol (for example a WebSocket flow-action channel that is not WMP): the action is `select_credentials` (not `consent`), its payload is the `params` of this Section (`consent`, `selections[].query_id`, `selections[].selection_handle`; not `selected_credentials`), and the sign request carries `credentials_to_include` as `[{"credential_query_id": ...}]` plus `selection_handle` (Section 3.2.5). An orchestrator MUST NOT accept the old action name or payload shape alongside, and a wallet MUST NOT send it.
+**One naming, everywhere.** The names above are final and are the same on every wire that carries this decision, including an orchestrator's own client protocol (for example a WebSocket flow-action channel that is not WMP): the action is `select_credentials` (not `consent`), its payload is the `params` of this Section (`consent`, `selections[].query_id`; not `selected_credentials`), and the sign request carries no selection of its own (Section 3.2.5). An orchestrator MUST NOT accept the old action name or payload shape alongside, and a wallet MUST NOT send it.
 
 **Breaking change.** Earlier drafts carried `selections` of `{credential_id, disclosed_claims}` with `consent`. That shape is a violation of this Section: a receiver that gets it refuses it as above.
 
@@ -500,9 +500,9 @@ To obtain the VP token the orchestrator starts a nested `sign` flow with `action
 | `verifier_jwk_thumbprint` | string | OPTIONAL | Thumbprint of the verifier's response-encryption key. See Section 7.2. |
 | `verifier_session_id` | string | OPTIONAL | The verifier's session identifier. See Section 7.3. |
 | `response_mode` | string | OPTIONAL | The `response_mode` of the verifier's request. Required for a request that carries `transaction_data` (EC TS12 puts it in the key binding JWT). |
-| `credentials_to_include` | object[] | OPTIONAL | The credential queries the user consented to answer, each `{"credential_query_id": "<DCQL id>"}` and nothing else: no credential identifier and no claim names (Section 3.2.3.1). The wallet knows which credential and which claims. |
-| `selection_handle` | string | REQUIRED when the sub-flow follows a `select_credentials` action with `consent` `true`, otherwise absent | The handle of that action (Section 3.2.3.1), handed back unchanged; the wallet maps it to its own selection. The orchestrator MUST NOT interpret it and MUST NOT alter or omit it; a wallet MUST fail the sub-flow with a `wmp.flow.error` (not `rejected`) if it is missing or unknown. See Section 3.3.2. |
 | `transaction_data` | object[] | OPTIONAL | The request's transaction data, one entry per element of the verifier's array, in the verifier's order. Only present for a wallet that offered the `transaction_data` capability. |
+
+A `sign_presentation` carries no selection. The wallet answers from the selection it recorded for `parent_flow_id` (Section 3.2.3.1). A wallet that has no recorded `select_credentials` with `consent` `true` for that flow MUST fail the sub-flow with a `wmp.flow.error` (not `rejected`).
 
 Each `transaction_data` entry has these members:
 
@@ -531,10 +531,6 @@ Each `transaction_data` entry has these members:
       "audience": "x509_san_dns:shop.example.com",
       "parent_flow_id": "flow-vp-001",
       "response_mode": "direct_post",
-      "credentials_to_include": [
-        {"credential_query_id": "pay"}
-      ],
-      "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ",
       "transaction_data": [
         {
           "raw": "eyJ0eXBlIjoidXJuOmV1ZGk6c2NhOnBheW1lbnQ6MSIsImNyZWRlbnRpYWxfaWRzIjpbInBheSJdLCJwYXlsb2FkIjp7InRyYW5zYWN0aW9uX2lkIjoidHgtMDAwMSJ9fQ",
@@ -615,7 +611,6 @@ The wallet ends the flow with `wmp.flow.complete`. The result has exactly these 
 |--------|------|----------|-------------|
 | `satisfiable` | boolean | REQUIRED | `true` if the wallet can satisfy the query, including its `credential_sets`; `false` otherwise |
 | `satisfiable_query_ids` | string[] | OPTIONAL | The `id` values of the query's credential queries that the wallet can satisfy. Each element MUST be an `id` that occurs in the `dcql_query` of the start, at most once |
-| `selection_handle` | string | OPTIONAL | An opaque handle that means something only to the wallet (below) |
 | `code` | string | REQUIRED when `satisfiable` is `false`, otherwise absent | `no_match` (no credential matches), `insufficient` (some match, the query as a whole cannot be satisfied) or `error` (the wallet could not evaluate the query) |
 
 ```json
@@ -627,18 +622,15 @@ The wallet ends the flow with `wmp.flow.complete`. The result has exactly these 
     "flow_id": "flow-vp-001-match",
     "result": {
       "satisfiable": true,
-      "satisfiable_query_ids": ["pid"],
-      "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ"
+      "satisfiable_query_ids": ["pid"]
     }
   }
 }
 ```
 
-`selection_handle` is chosen by the wallet at random (at least 128 bits, base64url) for this flow only. It MUST NOT be derived from a credential, its identifier, its content or the user, and MUST NOT be reused in another flow. The orchestrator treats it as an opaque string it can hand back: the wallet puts it in each element of `selections` of the `select_credentials` action (Section 3.2.3.1), and the orchestrator includes it unchanged as `selection_handle` in the `sign` params of the `sign_presentation` that follows (Section 3.2.5), where the wallet maps it to its own selection. The orchestrator MUST NOT interpret it.
-
 #### 3.3.3 No credential data reaches the orchestrator
 
-The wallet MUST evaluate the query locally. A `match` result MUST NOT carry anything other than the four members above. In particular it MUST NOT carry, in any member or at any depth: a claim value, a claim name or path, a disclosure, a credential or any part of one, a credential identifier, `vct`, `doctype`, a credential `format`, an issuer or trust-anchor identity, a count of credentials, or free text (including an error message or the reason for a failure; `code` is the whole reason). `satisfiable_query_ids` names the verifier's own query ids and nothing more.
+The wallet MUST evaluate the query locally. A `match` result MUST NOT carry anything other than the three members above. In particular it MUST NOT carry, in any member or at any depth: a claim value, a claim name or path, a disclosure, a credential or any part of one, a credential identifier, `vct`, `doctype`, a credential `format`, an issuer or trust-anchor identity, a count of credentials, or free text (including an error message or the reason for a failure; `code` is the whole reason). `satisfiable_query_ids` names the verifier's own query ids and nothing more.
 
 The orchestrator MUST refuse a result that has a member other than those of Section 3.3.2, whose members have the wrong type, whose `code` is not one of the listed values or is present when `satisfiable` is `true` or absent when it is `false`, or whose `satisfiable_query_ids` has an element that is not an `id` of the query or is repeated. A `wmp.flow.complete` is a notification and has no response, so it refuses by ending the parent `oid4vp` flow with a terminal `wmp.flow.error` on the parent flow, code `-32602` (Invalid params), whose `data` MUST NOT echo any member of the offending result; it reports `access_denied` to the verifier as in Section 3.2.6 (no `error_description`). It MUST NOT log, store or forward the offending members. The orchestrator validates the result against `schema/methods/match-result.json`, which it selects by the flow type it recorded for the `flow_id` when it started the flow, never by members of the result: a result that omits `satisfiable` is refused like any other. This is a closed set: the rule of WMP Core Section 9.5 that unknown members are ignored does not apply to a `match` result, because ignoring a member would still have received it.
 
@@ -824,8 +816,7 @@ verifier-agent                   user-wallet
       │<── wmp.flow.action ──────────│
       │   {action: "select_credentials",
       │    params: {consent: true,   │
-      │      selections: [{query_id, │
-      │       selection_handle}]}}   │
+      │      selections: [{query_id}]}}│
       │                              │
       │<── wmp.flow.complete ────────│
       │   {result: {vp_token: "..."}}│
@@ -875,7 +866,6 @@ The members below are optional extension members in the sense of WMP Core Sectio
 | `verifier_jwk_thumbprint` | `sign` params (`sign_presentation`) | string | 7.2 | 0.1.0 |
 | `verifier_session_id` | `sign` params (`sign_presentation`) | string | 7.3 | 0.1.0 |
 | `verified_request` | `sign` params (`sign_presentation`); matching request params; `credential_selection` progress payload | object | 7.5 | 0.1.0 |
-| `selection_handle` | `sign` params (`sign_presentation`); `match` result; each element of `selections` in `select_credentials` params | string | 3.2.3.1, 3.3 | 0.1.0 |
 | `credential_response_encryption` | `sign` params (`generate_proof`) | object | 7.6 | 0.1.0 |
 | `crv_values_supported` | `credential_response_encryption` in `sign` params (`generate_proof`) | string[] | 3.1.5.1, 7.6 | 0.1.0 |
 | `jwe`, `deferred` | `sign` params (`decrypt_credential_response`) | string, boolean | 7.6 | 0.1.0 |

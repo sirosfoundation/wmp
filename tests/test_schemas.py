@@ -199,8 +199,7 @@ class FlowCompleteMatchResult(unittest.TestCase):
         self.assertNotEqual(errors("methods/match-result.json", result), [], result)
 
     def test_valid(self):
-        self.ok({"satisfiable": True, "satisfiable_query_ids": ["pid"],
-                 "selection_handle": "Zm9yLXRoZS13YWxsZXQtb25seQ"})
+        self.ok({"satisfiable": True, "satisfiable_query_ids": ["pid"]})
         self.ok({"satisfiable": False, "code": "no_match"})
 
     def test_closed_set(self):
@@ -215,11 +214,8 @@ class FlowCompleteMatchResult(unittest.TestCase):
         self.bad({"satisfiable": False, "code": "no PID found"})
         self.bad({"satisfiable": True, "satisfiable_query_ids": [{"id": "pid"}]})
         self.bad({"satisfiable": True, "satisfiable_query_ids": ["pid", "pid"]})
-        self.bad({"satisfiable": True, "selection_handle": "short"})
-        # 25 characters: an unpadded base64url string cannot have length 1 mod 4
-        self.bad({"satisfiable": True, "selection_handle": "A" * 25})
-        self.ok({"satisfiable": True, "selection_handle": "A" * 24})
-        self.ok({"satisfiable": True, "selection_handle": "A" * 22})
+        # selection_handle was removed: it is an unknown member of a closed set
+        self.bad({"satisfiable": True, "selection_handle": "A" * 24})
 
     def test_match_result_schema_selected_by_flow_type(self):
         """schema/methods/match-result.json applies to every result of a match flow,
@@ -231,10 +227,8 @@ class FlowCompleteMatchResult(unittest.TestCase):
         self.assertNotEqual(e({"code": "no_match", "credential_id": "cred-001"}), [])
         self.assertNotEqual(e({"code": "no_match"}), [])
         self.assertNotEqual(e({}), [])
-        self.assertNotEqual(e({"satisfiable": True, "selection_handle": "A" * 25}), [])
-        self.assertEqual(e({"satisfiable": True, "selection_handle": "A" * 23}), [])
+        self.assertNotEqual(e({"satisfiable": True, "selection_handle": "A" * 24}), [])
         self.assertNotEqual(e({"satisfiable": True, "claims": {"a": "b"}}), [])
-        self.assertNotEqual(e({"satisfiable": True, "selection_handle": "A" * 24 + "\n"}), [])
 
 
 class FlowActionSelectCredentials(unittest.TestCase):
@@ -255,7 +249,7 @@ class FlowActionSelectCredentials(unittest.TestCase):
 
     def sel(self, **kw):
         return {"consent": True,
-                "selections": [dict({"query_id": "pid", "selection_handle": self.H}, **kw)]}
+                "selections": [dict({"query_id": "pid"}, **kw)]}
 
     def test_valid(self):
         self.ok(self.sel())
@@ -265,7 +259,7 @@ class FlowActionSelectCredentials(unittest.TestCase):
     def test_closed_set(self):
         for extra in ({"credential_id": "c"}, {"disclosed_claims": ["a"]}, {"vct": "x"},
                       {"format": "dc+sd-jwt"}, {"claims": {"a": "b"}}, {"label": "free"},
-                      {"x": 1}):
+                      {"x": 1}, {"selection_handle": self.H}):
             self.bad(self.sel(**extra))
         self.bad(dict(self.sel(), credentials=[]))
         self.bad({"consent": True, "selections": [{"credential_id": "c", "disclosed_claims": ["a"]}]})
@@ -276,7 +270,6 @@ class FlowActionSelectCredentials(unittest.TestCase):
         self.bad({"consent": True})
         self.bad({"consent": True, "selections": []})
         self.bad({"consent": False, "selections": self.sel()["selections"]})
-        self.bad({"consent": True, "selections": [{"query_id": "pid"}]})
         self.bad({"consent": True, "selections": [{"selection_handle": self.H}]})
         self.bad(self.sel(query_id="my pid!"))
         self.bad(self.sel(query_id="a" * 257))
@@ -286,11 +279,7 @@ class FlowActionSelectCredentials(unittest.TestCase):
         self.bad(self.sel(query_id=""))
         self.bad(self.sel(query_id="pid\n"))
 
-    def test_handle_format(self):
-        for h in ("short", self.H + "==", "A" * 25, "A" * 22 + "\n", "A" * 24 + "\n", "Zm9yLXRoZS13YWxsZXQ+b25seQ", 5, None):
-            self.bad(self.sel(selection_handle=h))
-        self.ok(self.sel(selection_handle="A" * 22))
-        self.ok(self.sel(selection_handle="A" * 24))
+
 
     def test_params_required(self):
         m = self.msg({"consent": False})
