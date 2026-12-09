@@ -119,8 +119,9 @@ The `kid` MUST be resolvable to the inviter's public key:
 - The nonce MUST contain at least 128 bits of cryptographic randomness.
 - The nonce MUST be unique across all invitations created by the inviter.
 - The inviter MUST store issued nonces and reject any `wmp.session.create` that references a nonce not in the store.
-- A nonce MUST be consumed (deleted from the store) after a successful session creation.
-- A nonce MUST be cleaned up after expiry (per `expires_at`).
+- A nonce MUST be consumed after a successful session creation. Consuming marks the nonce consumed in the store (a tombstone); it does not delete it, so that a replay can be told from an unknown nonce (§5.2).
+- A tombstone MUST be kept until the invitation's `expires_at` has passed. After that the nonce MAY be removed, and a request naming it is answered as an unknown nonce.
+- A nonce that was never consumed MUST be cleaned up after expiry (per `expires_at`).
 
 ## 3. Invitation URI
 
@@ -287,12 +288,14 @@ The `participants` field MUST include the inviter's `sender` identifier from the
 The inviter's handler receives the `wmp.session.create` and:
 
 1. Checks `invitation_nonce` against the invitation store.
-2. If the nonce is not found, rejects with error `-31002` (Not authorized) with `data.reason: "invalid_invitation_nonce"`; if it has expired, with `data.reason: "invitation_expired"` (§5.2).
-3. If valid, consumes (deletes) the nonce from the store.
-4. Proceeds with normal session creation (capability negotiation, security mode selection).
-5. Returns the session create result with `session_id`.
+2. If the nonce is not found, rejects with error `-31002` (Not authorized) with `data.reason: "invalid_invitation_nonce"`; if it has expired, with `data.reason: "invitation_expired"`; if it is consumed, with `data.reason: "invitation_consumed"` (§5.2).
+3. If valid, reserves the nonce atomically, so that concurrent creates with the same nonce let exactly one proceed (§8.3).
+4. Authenticates the invitee (§5.4). The nonce does not authenticate the invitee.
+5. Proceeds with normal session creation (capability negotiation, security mode selection).
+6. Settles the reservation by the rules of §5.2: the nonce is consumed (tombstoned) or released.
+7. Returns the session create result with `session_id`.
 
-The nonce validation replaces or supplements normal authentication — the possession of a valid nonce proves the invitee received the invitation.
+The nonce proves that the invitee received the invitation. It is a precondition for the create, not a credential: it never authenticates a later request (§5.4).
 
 > **Note:** The inviter MAY additionally require challenge-response authentication (§4.4.3) after nonce validation, especially for high-assurance sessions. In this case, the session create result includes both `session_id` and `challenge`.
 
@@ -326,7 +329,7 @@ Existing Member          Relay            New Participant
 
 For join invitations:
 
-1. The invitee includes the `session_id` from the invitation in the `wmp.session.create` params.
+1. The invitee includes the `session_id` from the invitation as `join_session_id` in the `wmp.session.create` params (§5.3).
 2. The inviter (or the session's designated coordinator) validates the nonce and adds the new participant to the existing session.
 3. If the session uses MLS encryption, the coordinator performs `mls.group.add` (see [wmp-mls.md](wmp-mls.md)) and includes the MLS Welcome message in the session create result.
 
@@ -349,8 +352,16 @@ When `invitation_nonce` is present in `wmp.session.create`:
 - The responder MUST look up the nonce in its invitation store.
 - If not found: return error `-31002` with `data.reason: "invalid_invitation_nonce"`.
 - If expired: return error `-31002` with `data.reason: "invitation_expired"`.
-- If already consumed: return error `-31002` with `data.reason: "invitation_consumed"`.
-- If valid: consume the nonce and proceed with session creation.
+- If already consumed (a tombstone, §2.4): return error `-31002` with `data.reason: "invitation_consumed"`.
+- If valid: reserve the nonce (§4.2 Step 6), authenticate the invitee (§5.4), proceed with session creation, and settle the reservation as follows.
+
+**When the nonce is spent.** The responder settles the reservation when the create ends:
+
+1. The create succeeds: the nonce is consumed.
+2. The create is refused for a reason that rests on the request or on the invitee: invalid params (`-32602`), a missing or failed credential (§5.4), a failed capability or security negotiation, or a `join_session_id` that does not match the invitation (§5.3). The nonce is consumed. A refusal that left the nonce usable would let a holder of the nonce probe the responder's state without limit.
+3. The create is refused for a reason that rests on the responder and does not depend on the invitee: the join session or group is not live, the store or a dependency is unavailable, or the request is rate limited. The reservation is released and the nonce stays valid until `expires_at`.
+
+**Store failure.** A responder MUST NOT make a consumed nonce valid again. If the store fails after the responder has recorded the consume, or the responder cannot tell whether the consume was recorded, the nonce stays consumed: the responder answers `-32603` (Internal error) and the invitation has to be reissued. If the store fails before the consume is recorded, the nonce stays valid, and the same `-32603` is the answer. A responder with a shared or replicated store MUST record the consume before it sends the session create result.
 
 When `invitation_nonce` is absent:
 
@@ -359,13 +370,24 @@ When `invitation_nonce` is absent:
 
 ### 5.3 Session Creation with Join
 
-When the `wmp.session.create` includes both `invitation_nonce` and the invitation's `session_id` (via the standard `wmp.session_id` field or an explicit `join_session_id` param), the responder:
+The session a join create names is the one the invitation names. The create carries it in the `join_session_id` param. It MUST NOT carry it in the `wmp.session_id` member of the `wmp` object or in the `Wmp-Session-Id` header, because a `wmp.session.create` carries no session id of its own (wmp-transport §4.3.1); a responder refuses one that does with `-32602`. The responder stores the invitation's `session_id` with the nonce and uses that stored value; a `join_session_id` that is present and differs from it is refused with `-31002` and `data.reason: "invalid_invitation_nonce"` and spends the nonce (§5.2, rule 2).
+
+When the `wmp.session.create` includes `invitation_nonce` and `join_session_id`, the responder:
 
 1. Validates the nonce (§5.2).
 2. Verifies the referenced session exists and the responder is authorized to add participants.
 3. Adds the initiator to the existing session's participant list.
 4. If MLS is active, performs `mls.group.add` and returns the Welcome message.
 5. Returns the existing session's `session_id` and current capabilities.
+
+### 5.4 The Invitee's Credential
+
+A `wmp.session.create` that carries an `invitation_nonce` is authenticated like any other create (WMP Core §4.4). The nonce does not replace that.
+
+- The invitee authenticates as the identifier it sends in `wmp.sender`, by the mechanism of its identifier scheme (WMP Core §4.4.6): for a `did:key` or `did:jwk` sender, by challenge-response (WMP Core §4.4.3) in the same create, and for an `x509:*` sender, by `mtls` or `x5c`.
+- A responder that cannot authenticate the scheme of `wmp.sender` MUST refuse the create with `-31002` (and spends the nonce, §5.2 rule 2). It MUST NOT bind the session to the nonce, to a value derived from the nonce, or to an anonymous principal.
+- The session is bound to the principal that authenticated (WMP Core §8.7.1). Every later request is authenticated by that principal's credential. The nonce is of no use after the create, and a responder MUST NOT accept it, or any value derived from it, as a credential on a later request.
+- A create whose credential is missing or fails is refused with `-31002` and `data.reason: "invitation_credential_invalid"`, and the nonce is spent (§5.2, rule 2). The responder MUST NOT continue the create as an anonymous or unauthenticated session.
 
 ## 6. Security Considerations
 
@@ -461,7 +483,9 @@ An implementation that processes invitations MUST:
 A WMP responder that supports invitation-based session creation MUST:
 1. Check for `invitation_nonce` in incoming `wmp.session.create` requests.
 2. Validate the nonce against the invitation store (§5.2).
-3. Consume the nonce atomically — concurrent attempts with the same nonce MUST result in exactly one success.
+3. Reserve and settle the nonce atomically (§4.2 Step 6, §5.2) — concurrent attempts with the same nonce MUST result in exactly one success.
+4. Authenticate the invitee (§5.4) and never accept the nonce as a credential after the create.
+5. Keep a tombstone for a consumed nonce until `expires_at` (§2.4).
 
 ## 9. IANA Considerations
 
