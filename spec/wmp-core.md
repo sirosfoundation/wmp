@@ -213,7 +213,7 @@ The `wmp` object within `params` or `result` carries protocol metadata:
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `version` | string | REQUIRED | Protocol version (e.g., `"0.1"`) |
-| `session_id` | string | OPTIONAL | Session identifier. Omitted for session creation requests. On every transport binding, a request other than `wmp.session.create` (and a notification other than those that carry no session) MUST name its session by the binding's carrier (this member, and on HTTPS also the `Wmp-Session-Id` header or the `session_id` query parameter, wmp-transport.md Section 4.5); a request that names none is refused with `-32602` and is not run. A responder does not choose a session for it. |
+| `session_id` | string | OPTIONAL | Session identifier. Omitted for session creation requests. On every transport binding, a session-scoped request other than `wmp.session.create` MUST name its session by the binding's carrier (this member, and on HTTPS also the `Wmp-Session-Id` header or the `session_id` query parameter, wmp-transport.md Section 4.5); a request that names none is refused with `-32602` and is not run. A responder does not choose a session for it. Three kinds of request select their session or sessions by a method parameter, or need none, and are exempt: `wmp.session.resume` (`params.session_id`, Section 4.5.1), the MLS fetch of sessions (`params.sessions`, wmp-mls.md Section 5.4), and the sessionless `wmp.relay.register` (wmp-transport.md Section 6.5). |
 | `sender` | string | OPTIONAL | Sender identifier (DID, URI, or opaque ID). |
 | `sender_delegate` | object | OPTIONAL | Delegate acting on behalf of the sender (see Section 3.3). |
 | `timestamp` | string | OPTIONAL | ISO 8601 timestamp. |
