@@ -405,5 +405,117 @@
       }
     },
     "notes": "Core Section 3.8.2. The recipient decrypted the ciphertext (a placeholder here, as in message-deliver-encrypted-plaintext-hash), hashed the plaintext content object and got something other than plaintext_hash.value. It does not acknowledge, and error.data carries neither the recomputed hash nor plaintext. NOTE FOR HARNESS OWNERS: go-wmp and wmp-js do not define -31019 yet (go-wmp errors.go, wmp-js ErrorCode), so their structural error check fails on this vector until they do; merge this after both define it."
+  },
+  {
+    "id": "error-invitation-consumed",
+    "description": "A nonce that an earlier create consumed is refused as consumed, not as unknown.",
+    "conformance_level": "basic",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "msg-inv-001",
+      "method": "wmp.session.create",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "sender": "did:key:z6MkpTHR8VNs5zAqHJirMbFdV"
+        },
+        "participants": [
+          "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"
+        ],
+        "invitation_nonce": "inv-7f3a9b2c4e5d6f1a",
+        "security": {
+          "mode": "tls"
+        }
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "msg-inv-001",
+      "error": {
+        "code": -31002,
+        "message": "Not authorized",
+        "data": {
+          "reason": "invitation_consumed"
+        }
+      }
+    },
+    "notes": "Invitation Section 2.4 and 5.2. The responder keeps a tombstone until expires_at, so the replay is distinguishable from a nonce that was never issued."
+  },
+  {
+    "id": "error-invitation-credential-invalid",
+    "description": "A create with a valid nonce whose invitee credential fails is refused, and does not run as an anonymous session.",
+    "conformance_level": "basic",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "msg-inv-002",
+      "method": "wmp.session.create",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "sender": "x509:san:dns:bob.example.com"
+        },
+        "participants": [
+          "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"
+        ],
+        "invitation_nonce": "inv-1c2d3e4f5a6b7c8d",
+        "security": {
+          "mode": "tls"
+        },
+        "auth": {
+          "type": "mtls"
+        }
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "msg-inv-002",
+      "error": {
+        "code": -31002,
+        "message": "Not authorized",
+        "data": {
+          "reason": "invitation_credential_invalid"
+        }
+      }
+    },
+    "notes": "Invitation Section 5.4. The sender is an x509 identifier and the create asks for mtls authentication, but the TLS connection presented no client certificate. The nonce is spent (Section 5.2, rule 2) and no session is created. The nonce is never a credential for a later request."
+  },
+  {
+    "id": "error-invitation-join-session-mismatch",
+    "description": "A join create whose join_session_id differs from the session the invitation names is refused and spends the nonce.",
+    "conformance_level": "basic",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "msg-inv-003",
+      "method": "wmp.session.create",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "sender": "x509:san:dns:bob.example.com"
+        },
+        "participants": [
+          "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"
+        ],
+        "invitation_nonce": "inv-9a8b7c6d5e4f3a2b",
+        "join_session_id": "ses-other999",
+        "security": {
+          "mode": "tls"
+        },
+        "auth": {
+          "type": "mtls"
+        }
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "msg-inv-003",
+      "error": {
+        "code": -31002,
+        "message": "Not authorized",
+        "data": {
+          "reason": "invalid_invitation_nonce"
+        }
+      }
+    },
+    "notes": "Invitation Section 5.3. The invitation stored with the nonce names session ses-join001 and the TLS client certificate of x509:san:dns:bob.example.com verifies; join_session_id names ses-other999. The responder uses the stored session id and refuses the mismatch."
   }
 ]
