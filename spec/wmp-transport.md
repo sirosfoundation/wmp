@@ -201,7 +201,7 @@ A long-lived bearer token in the query string (`token`, Section 3.4) MUST NOT be
 A client that reconnects to the event stream resumes from its cursor by sending it:
 
 - as the `Last-Event-ID` HTTP request header; a server MUST accept this form; and
-- as the `last_event_id` query parameter of the GET, for clients that cannot set request headers on the first request of an event stream (for example a browser `EventSource` that is created anew rather than reconnected by the user agent). A server SHOULD accept this form. When a request carries both, the header takes precedence.
+- as the `last_event_id` query parameter of the GET, for clients that cannot set request headers on the first request of an event stream (for example a browser `EventSource` that is created anew rather than reconnected by the user agent). A server SHOULD accept this form, and a server that issues stream tickets (Section 4.3.1) MUST, because a client that reconnects with a new ticket opens a new `EventSource` and cannot send the header. When a request carries both, the header takes precedence.
 
 Reattaching an event stream this way is not a rebind of a suspended session: the HTTPS session is bound to the credential, not to the connection (Section 8.7.1 and the HTTPS exception of Section 8.7.2 of [wmp-core.md](wmp-core.md)), so no `wmp.session.resume` is needed first.
 
