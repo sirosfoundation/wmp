@@ -246,6 +246,7 @@ def jwk_point(jwk):
     xb, yb = b64d(jwk["x"]), b64d(jwk["y"])
     assert len(xb) == size and len(yb) == size, "coordinate length"
     x, y = int.from_bytes(xb, "big"), int.from_bytes(yb, "big")
+    assert x < p and y < p, "coordinate outside the field"
     assert (y * y - (x * x * x + a * x + b)) % p == 0, "point not on curve"
     return jwk["crv"], (x, y)
 
@@ -337,6 +338,15 @@ class AlgorithmVectors(unittest.TestCase):
         self.assertTrue(jws_verifies(proof, header["jwk"]))
         tampered = proof[:-4] + ("AAAA" if not proof.endswith("AAAA") else "BBBB")
         self.assertFalse(jws_verifies(tampered, header["jwk"]))
+
+    def test_out_of_field_coordinate_is_refused(self):
+        # x = p, y = sqrt(b) mod p satisfies the equation mod p but is not a field element.
+        p, _, b, _, _, _, size = CURVES["P-256"]
+        y = pow(b, (p + 1) // 4, p)
+        self.assertEqual(y * y % p, b)
+        enc = lambda n: base64.urlsafe_b64encode(n.to_bytes(size, "big")).rstrip(b"=").decode()
+        with self.assertRaises(AssertionError):
+            jwk_point({"kty": "EC", "crv": "P-256", "x": enc(p), "y": enc(y)})
 
     def test_unsupported_algorithm_refusal(self):
         p = self.vector("flow-sign-unsupported-algorithm")["input"]["params"]
