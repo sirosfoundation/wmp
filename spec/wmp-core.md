@@ -2406,8 +2406,10 @@ A responder fails closed on credentials:
 
 A deployment configures each trust anchor (for `x5c`, `mtls`, DPoP chains and DID methods) with the identifiers it may vouch for. An entry has one of two forms:
 
-- a **literal prefix**, which matches every identifier that begins with it, character for character (for example `did:web:example.eu:` matches `did:web:example.eu:alice`).
+- a **literal prefix**, which matches every identifier that begins with it, character for character (for example `did:web:example.eu:` matches `did:web:example.eu:alice`); or
 - for a DNS-based scheme (`x509:san:dns:`), a **domain entry** `x509:san:dns:example.eu`, which matches the name `example.eu` and every name below it, on a label boundary (`alice.example.eu` matches; `notexample.eu` does not). A wildcard character in an entry has no meaning and is not interpreted.
+
+A principal whose identifier is outside the entries of the anchor that vouches for its credential is refused as in Section 8.2.1. An anchor configured with no entries vouches for nothing. A deployment that deliberately lets every anchor vouch for every identifier states that in its configuration and documentation; it is not the default.
 
 **Gates apply to every principal type.** A deployment that gates bearer principals (an allow-list, a revocation or token-issued-at cutoff, tenant access) gates every other principal type too. A gate whose input a principal cannot carry (a DPoP proof carries no tenant claim and no token issued-at time) takes its value from the configuration of the trust anchor that vouched for the principal (Section 8.2.2), and when that configuration has no value the gate refuses. A gate MUST NOT pass because its input is absent.
 
