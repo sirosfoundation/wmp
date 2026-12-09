@@ -34,6 +34,8 @@ Implementations MUST support messages up to 64 KiB. Implementations MAY support 
 
 When a transport uses HTTP headers, the content type MUST be `application/json`.
 
+A WMP message carried as the payload of another protocol (for example an AS4 payload) has the media type `application/wmp+json`: the body is one complete JSON-RPC message, exactly as defined in Section 2.2. The media type is provisional until it is registered with IANA.
+
 ### 2.5 Connection Lifecycle
 
 Each transport binding defines its own connection lifecycle. The WMP session lifecycle (Section 4 of [wmp-core.md](wmp-core.md)) is independent of transport connections — a session MAY survive transport reconnections.
@@ -372,7 +374,7 @@ Alice's Wallet ──> Alice's Relay ──> Bob's Relay <── Bob's Wallet
                    (relay-to-relay federation)
 ```
 
-Inter-relay routing uses standard WMP transport (one relay connects to the other's endpoint). The relay chain (§5.7 of wmp-core.md) records the path.
+Inter-relay routing uses standard WMP transport (one relay connects to the other's endpoint), or another protocol that the relays agree on (for AS4, see [wmp-edelivery.md](wmp-edelivery.md) Section 7.4). A relay authenticates to the next relay as itself (Section 8.7.3 of wmp-core.md). The relay chain (§5.7 of wmp-core.md) records the path.
 
 ### 6.3 Hybrid Topology
 

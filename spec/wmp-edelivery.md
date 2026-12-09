@@ -446,6 +446,16 @@ Organizations migrate from AS4 to WMP incrementally:
 3. **Phase 3 — Prefer WMP:** New integrations use WMP; AS4 remains for legacy partners.
 4. **Phase 4 — AS4 sunset:** Remove AS4 transport profiles from SMP when all partners support WMP.
 
+### 7.4 WMP Relay to WMP Relay over AS4
+
+Two WMP relays (for example two ERDS providers) MAY carry WMP messages to each other over AS4 (EN 319 522-4-1) instead of WMP transport.
+
+- The AS4 payload is the complete JSON-RPC request exactly as the sending relay would forward it over WMP, including `method`, and has the media type `application/wmp+json` (wmp-transport.md Section 2.4). So `wmp.mls.group.*` handshakes travel the same way. The payload is JCS-identical on arrival to what the sending relay would have sent, so that the recipient verifies the Section 5.4 signature and every `relay_chain` signature (wmp-core.md Section 5.7).
+- A payload is one message. A receiving relay that gets anything else (for example `params` alone) refuses it.
+- The AS4 binding itself (Service, Action, PayloadType, the receipt) is left to EN 319 522-4-1 and the deployment profile.
+- Both relays append their `relay_chain` entries on intake (wmp-core.md Section 5.7): the receiving relay appends when it accepts the AS4 message. `relay` is each relay's own WMP endpoint, not its AS4 endpoint.
+- An AS4 receipt is evidence of the AS4 hop. A relay handles it as wmp-evidence.md Section 5.1 describes.
+
 ## 8. Security Considerations
 
 ### 8.1 SMP Trust

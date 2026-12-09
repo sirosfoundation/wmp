@@ -1414,7 +1414,7 @@ The sender MAY use the diagnostic data to construct a new identity assertion and
 
 ### 5.7 Relay Provenance
 
-When a message traverses multiple WMP relays, each relay appends an entry to the `relay_chain` array before forwarding. On receipt, the recipient can inspect this chain to determine which relays handled the message, verify each hop's signature, and detect any tampering or unexpected routing:
+Each relay that accepts a message appends an entry to the `relay_chain` array **on intake**: when it accepts the message from the previous hop (the sender, or the previous relay), before it queues, forwards or delivers it. The relay that delivers to the recipient appends its entry too, so every relay that handled the message appears in the chain, whatever carries the hop that follows (WMP, or another protocol such as AS4 in [wmp-edelivery.md](wmp-edelivery.md) Section 7.4). On receipt, the recipient can inspect this chain to determine which relays handled the message, verify each hop's signature, and detect any tampering or unexpected routing:
 
 ```json
 {
@@ -1451,7 +1451,7 @@ When a message traverses multiple WMP relays, each relay appends an entry to the
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `relay` | string | REQUIRED | Relay endpoint URI |
+| `relay` | string | REQUIRED | The appending relay's own WMP endpoint, as published in its configuration (`endpoints`, Section 7.5.1), whatever transport carries the next hop. A recipient can check the value against discovery. It is never an endpoint of another protocol (for example an AS4 endpoint); the hop that protocol carries has its own identifiers and receipt. |
 | `relay_id` | string | REQUIRED | Relay identifier (WMP identifier scheme) |
 | `timestamp` | string | REQUIRED | ISO 8601 timestamp when relay processed the message |
 | `timestamp_token` | string | OPTIONAL | RFC 3161 timestamp token for the relay hop |
@@ -2493,7 +2493,14 @@ The relay authenticates both Alice and Bob independently. The relay verifies tha
 - Messages claiming `sender: alice` arrive on Alice's authenticated connection
 - Messages claiming `sender: bob` arrive on Bob's authenticated connection
 
-A relay MUST NOT forward a message where the `wmp.sender` does not match the authenticated identity of the connection it arrived on. This prevents sender spoofing through relays.
+A relay MUST NOT forward a message where the `wmp.sender` does not match the authenticated identity of the connection it arrived on. This prevents sender spoofing through relays. The rule holds for connections from participants. A connection from another relay follows the next subsection.
+
+**Relay-to-relay connections.**
+
+- A forwarding relay authenticates to the next relay as itself, with the identifier it uses as `relay_id` (Section 5.7), by the mechanisms of Section 4.4. One authenticated relay-to-relay session serves every conversation between the two relays. The `wmp.session_id` of a forwarded message names the originating participant's session, which the receiving relay need not hold.
+- On a connection authenticated as a relay, the receiving relay accepts a message only when the last `relay_chain` entry names the authenticated relay as `relay_id`, that entry's signature verifies, and the message's earlier entries verify.
+- The receiving relay then checks `wmp.sender` against the sender's Section 5.4 `wmp.signature` where the message carries one, instead of against the connection. A message with no Section 5.4 signature is accepted from a relay only when the receiving relay's configuration lists that relay as trusted for the prefix of `wmp.sender` (Section 8.2.2); otherwise it is refused with `-31002`.
+- Nothing in this subsection relaxes the rule for participant connections. MLS handshake messages that the Delivery Service distributes across relays (wmp-mls.md Section 5.1) follow the same rules.
 
 #### 8.7.4 Multiplexing Isolation
 

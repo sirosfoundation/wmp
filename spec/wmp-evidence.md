@@ -262,7 +262,7 @@ The hash input is the content object as defined in [wmp-core.md](wmp-core.md) §
 When the `evidence` capability is active:
 
 1. All `wmp.evidence.notify` messages MUST include a `signature` in the `wmp` metadata.
-2. The signing key MUST be bound to the evidence generator's identity via an X.509 certificate chain or equivalent (included in `x5c`).
+2. The signing key MUST be bound to the identity of the party that sends the notification (`wmp.sender`) via an X.509 certificate chain or equivalent (included in `x5c`). For a notification of an event that another relay generated, see Section 5.1.
 3. A `timestamp_token` from a trusted TSA MUST be included.
 4. Relay entries in `relay_chain` (Section 5.7 of [wmp-core.md](wmp-core.md)) MUST include signatures.
 
@@ -283,6 +283,8 @@ Evidence is delivered as follows:
 | Gateway events | Original sender + external system (where reachable) |
 
 Evidence MAY also be delivered to additional parties specified in the session's `evidence` capability parameters.
+
+**Evidence another relay generated.** The original sender normally talks only to its own relay. When a relay passes on a notification of an event that another relay generated, it sends its own `wmp.evidence.notify`, signed with its own key (`wmp.sender` is that relay). The generator's evidence is not re-signed and is not altered: `evidence_issuer` names the generator, and the generator's signed record is carried in the notification or is available from the generator's repository (Section 6), so that a recipient verifies it on its own. A relay MUST NOT put the generator's `signature` or `timestamp_token` on a notification it signs itself, and MUST NOT pass on evidence it received over a hop that is not WMP (for example an AS4 receipt) as though the other party had generated a WMP notification: it records it as evidence its own relay observed, with the receipt as the evidence.
 
 ### 5.2 Evidence Delivery via Existing Sessions
 
