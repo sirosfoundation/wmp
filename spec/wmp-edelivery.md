@@ -446,6 +446,18 @@ Organizations migrate from AS4 to WMP incrementally:
 3. **Phase 3 — Prefer WMP:** New integrations use WMP; AS4 remains for legacy partners.
 4. **Phase 4 — AS4 sunset:** Remove AS4 transport profiles from SMP when all partners support WMP.
 
+### 7.4 WMP Relay to WMP Relay over AS4
+
+Two WMP relays (for example two ERDS providers) MAY carry WMP messages to each other over AS4 (EN 319 522-4-1) instead of WMP transport.
+
+- The AS4 payload is one complete JSON-RPC message, exactly as the sending relay would send it over WMP, and has the media type `application/wmp+json` (wmp-transport.md Section 2.4). A request or notification keeps its `method`, so `wmp.mls.group.*` handshakes travel the same way. The payload is JCS-identical on arrival to what the sending relay would have sent, so that the recipient verifies the Section 5.4 signature and every `relay_chain` signature (wmp-core.md Section 5.7).
+- A payload is one message. A receiving relay that gets anything else (for example `params` alone, or a batch) refuses it.
+- **Responses.** A JSON-RPC response (`result` or `error`) to a request that arrived as an AS4 payload is sent back as its own AS4 payload, with the same media type, to the sending relay. It is correlated by the JSON-RPC `id` of the request, and at the AS4 level by `RefToMessageId` of the request's message. A response carries no `relay_chain` entry: only messages whose `params` hold a `wmp` object do. Its provenance is the AS4 hop: the AS4 signature and receipt authenticate the party that sent it.
+- The AS4 binding itself (Service, Action, PayloadType, the receipt) is left to EN 319 522-4-1 and the deployment profile.
+- The receiving relay maps the authenticated AS4 sender (the party that signed the AS4 message) to a WMP `relay_id` in its peer-relay configuration, and applies the checks of wmp-core.md Section 8.7.3 (peer authorization for the sender's identifier, chain verification, replay checks under Section 8.5) before it accepts the payload. An AS4 sender with no entry is trusted for nothing.
+- Both relays append their `relay_chain` entries on intake (wmp-core.md Section 5.7): the receiving relay appends when it accepts the AS4 message. `relay` is each relay's own WMP endpoint, not its AS4 endpoint.
+- An AS4 receipt is evidence of the AS4 hop. A relay handles it as wmp-evidence.md Section 5.1 describes.
+
 ## 8. Security Considerations
 
 ### 8.1 SMP Trust

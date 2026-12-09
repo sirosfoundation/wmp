@@ -1429,7 +1429,7 @@ The sender MAY use the diagnostic data to construct a new identity assertion and
 
 ### 5.7 Relay Provenance
 
-When a message traverses multiple WMP relays, each relay appends an entry to the `relay_chain` array before forwarding. On receipt, the recipient can inspect this chain to determine which relays handled the message, verify each hop's signature, and detect any tampering or unexpected routing:
+Each relay that accepts a message appends an entry to the `relay_chain` array **on intake**: when it accepts the message from the previous hop (the sender, or the previous relay), before it queues, forwards or delivers it. The relay that delivers to the recipient appends its entry too, so every relay that handled the message appears in the chain, whatever carries the hop that follows (WMP, or another protocol such as AS4 in [wmp-edelivery.md](wmp-edelivery.md) Section 7.4). On receipt, the recipient can inspect this chain to determine which relays handled the message, verify each hop's signature, and detect any tampering or unexpected routing:
 
 ```json
 {
@@ -1466,7 +1466,7 @@ When a message traverses multiple WMP relays, each relay appends an entry to the
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `relay` | string | REQUIRED | Relay endpoint URI |
+| `relay` | string | REQUIRED | The appending relay's own WMP endpoint, as published in its configuration (`endpoints`, Section 7.5.1), whatever transport carries the next hop. A recipient can check the value against discovery. It is never an endpoint of another protocol (for example an AS4 endpoint); the hop that protocol carries has its own identifiers and receipt. |
 | `relay_id` | string | REQUIRED | Relay identifier (WMP identifier scheme) |
 | `timestamp` | string | REQUIRED | ISO 8601 timestamp when relay processed the message |
 | `timestamp_token` | string | OPTIONAL | RFC 3161 timestamp token for the relay hop |
@@ -2530,7 +2530,17 @@ The relay authenticates both Alice and Bob independently. The relay verifies tha
 - Messages claiming `sender: alice` arrive on Alice's authenticated connection
 - Messages claiming `sender: bob` arrive on Bob's authenticated connection
 
-A relay MUST NOT forward a message where the `wmp.sender` does not match the authenticated identity of the connection it arrived on. This prevents sender spoofing through relays.
+A relay MUST NOT forward a message where the `wmp.sender` does not match the authenticated identity of the connection it arrived on. This prevents sender spoofing through relays. The rule holds for connections from participants. A connection from another relay follows the next subsection.
+
+**Relay-to-relay connections.**
+
+- A forwarding relay authenticates to the next relay as itself, with the identifier it uses as `relay_id` (Section 5.7), by the mechanisms of Section 4.4. One authenticated relay-to-relay connection serves every conversation between the two relays. Each relay sets `wmp.session_id` of a forwarded message to the session it holds on the next hop (Alice's session with her relay is not Bob's session with his). The Section 5.4 signature and the `relay_chain` signatures cover `params` minus `wmp`, so this does not invalidate them. How a pair of relays maps one conversation onto sessions across hops (establishing the sessions, and for TLS-mode flows and MLS messages whose `to` a relay cannot read, scoping `flow_id` and restoring the recipient's session) is not defined here and is left to a follow-up. The session-ownership rule of wmp-transport.md Section 4.3.1 applies to participant connections and to every event-stream GET and stream-ticket request; for forwarded JSON-RPC messages on a connection authenticated as a relay, the receiving relay applies this subsection instead. A relay does not rewrite the `id` of a request it forwards, because acknowledgments (`message_ids`) and evidence (`original_message_id`) refer to it. It MUST NOT have two outstanding requests with the same `id` on one connection to the same peer: it holds the second until the first is answered, or opens another connection.
+- A message a relay **originates** itself (its own `wmp.session.create`, a `wmp.evidence.notify` it generates) has no previous hop and no chain entry; it is authenticated by the normal binding, with `wmp.sender` equal to the authenticated relay. The rest of this list is for **forwarded** messages.
+- On a connection authenticated as a relay, the receiving relay accepts a forwarded request or notification only when the last `relay_chain` entry names the authenticated relay as `relay_id`, that entry's signature verifies, and the message's earlier entries verify. A forwarding relay MUST sign its `relay_chain` entry on every relay-to-relay request and notification, whether or not the `evidence` capability is active, and including over AS4; the entry `signature` is OPTIONAL only for a hop between a participant and its relay.
+- The receiving relay then checks that the peer relay is configured as trusted to forward for the identifier in `wmp.sender` (the peer-relay entries below). It also checks `wmp.sender` against the sender's Section 5.4 `wmp.signature` where the message carries one, instead of against the connection. A message whose sender is not covered by the peer's entries, or that has no Section 5.4 signature and no covering entry, is refused with `-31002`. A signature alone does not make a message safe to accept from a peer: a peer holding a signed message could replay it under a new `id` and `wmp.timestamp`, so the peer's configured authority is required for signed messages too, and Section 8.5 applies to the hop.
+- A JSON-RPC response (`result` or `error`) has no `params.wmp` and no `relay_chain`. A relay accepts a response from the peer on the strength of the authenticated connection and an outstanding request with that `id`, and verifies a response signature (Section 5.4) where there is one.
+- **Peer-relay entries.** A deployment configures each peer relay it receives from with the identifiers it may forward for without a Section 5.4 signature, in the two entry forms of Section 8.2.2 (a literal prefix, or a DNS domain entry), keyed by the peer's `relay_id`. A relay with no entry is trusted for nothing. This is the one exception to the rule that `wmp.sender` equals the connection's authenticated identity, and it applies only on a connection authenticated as a relay.
+- Nothing in this subsection relaxes the rule for participant connections. MLS handshake messages that the Delivery Service distributes across relays (wmp-mls.md Section 5.1) follow the same rules.
 
 #### 8.7.4 Multiplexing Isolation
 

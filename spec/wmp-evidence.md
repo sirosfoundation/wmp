@@ -262,7 +262,7 @@ The hash input is the content object as defined in [wmp-core.md](wmp-core.md) §
 When the `evidence` capability is active:
 
 1. All `wmp.evidence.notify` messages MUST include a `signature` in the `wmp` metadata.
-2. The signing key MUST be bound to the evidence generator's identity via an X.509 certificate chain or equivalent (included in `x5c`).
+2. The signing key MUST be bound to the identity of the party that sends the notification (`wmp.sender`) via an X.509 certificate chain or equivalent (included in `x5c`). For a notification of an event that another relay generated, see Section 5.1.
 3. A `timestamp_token` from a trusted TSA MUST be included.
 4. Relay entries in `relay_chain` (Section 5.7 of [wmp-core.md](wmp-core.md)) MUST include signatures.
 
@@ -283,6 +283,15 @@ Evidence is delivered as follows:
 | Gateway events | Original sender + external system (where reachable) |
 
 Evidence MAY also be delivered to additional parties specified in the session's `evidence` capability parameters.
+
+**Evidence another relay generated.** The original sender normally talks only to its own relay. When a relay passes on a notification of an event that another relay generated, it sends its own `wmp.evidence.notify`, signed with its own key (`wmp.sender` is that relay). The generator's evidence is not re-signed and is not altered: `evidence_issuer` names the generator, and the generator's signed record is carried in the notification as `generator_record` or is named by `evidence_ref`, so that a recipient verifies it on its own (below). Two optional members of the payload carry the generator's proof:
+
+| Member | Type | Description |
+|--------|------|-------------|
+| `generator_record` | object | The generator's own `wmp.evidence.notify` `params`, exactly as the generator signed them: its `wmp` object with its `signature`, `timestamp_token` and `x5c`, and its evidence payload, byte-for-byte JCS-identical so that its Section 4.4 signature verifies. |
+| `evidence_ref` | object | `{ "repository": "<https URL of the generator's evidence repository>", "evidence_id": "<the evidence identifier in that repository>" }` (Section 6). The repository returns, in an additional member `generator_record` of the `evidence_records` entry of Section 6.2 (the existing `signed_evidence` and `timestamp_token` members keep their format), the same `params` object that the notification's `generator_record` carries (the generator's notification `params` exactly as it signed them, including every claim and its `wmp` object), so the checks below apply identically. A recipient that has no `generator_record` retrieves the record from the repository, but only from a repository that is authorized for that generator (listed in the generator's configuration or in the trust list the deployment relies on), and applies the address and redirect restrictions of wmp-core.md Section 5.8.1 before it fetches: no loopback, private or link-local addresses, no redirect to another host. |
+
+A recipient binds the proof to the claim: the signer of the generator's record MUST be the party `evidence_issuer.id` names, and every claim the outer notification attributes to the generator (the event type, the message identifiers, the recipient and sender fields, the content hash, the event time, and whether each is present or absent) MUST equal the corresponding member of the signed record, whether the record is embedded or retrieved; a claim the record does not support is not generator-proven. A record that does not match is not generator proof. A notification carries `generator_record`, `evidence_ref`, or both. A recipient that gets neither treats the generator's evidence as not proven, and its own relay's notification as evidence of what that relay observed. A relay MUST NOT put the generator's `signature` or `timestamp_token` on a notification it signs itself, and MUST NOT pass on native evidence of another protocol (for example an AS4 receipt) as though the other party had generated a WMP notification: it records it as evidence its own relay observed, with the receipt as the evidence. A genuine `wmp.evidence.notify` that arrived intact as an AS4 payload (wmp-edelivery.md Section 7.4) is a generator-signed notification like any other and keeps its generator proof.
 
 ### 5.2 Evidence Delivery via Existing Sessions
 
