@@ -14,7 +14,7 @@
       "properties": {
         "code": {
           "type": "integer",
-          "description": "Error code. Standard JSON-RPC: -32700 to -32603. WMP: -31000 to -31019."
+          "description": "Error code. Standard JSON-RPC: -32700 to -32603. WMP: -31000 to -31099 (the base and the wmp profile); -31021 is reserved. See wmp-core Section 3.8."
         },
         "message": { "type": "string" },
         "data": {
