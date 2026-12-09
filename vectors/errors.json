@@ -440,7 +440,7 @@
   {
     "id": "error-flow-start-id-in-use",
     "description": "A wmp.flow.start whose flow_id the session already used is refused and the flow is left alone.",
-    "conformance_level": "basic",
+    "conformance_level": "flows",
     "input": {
       "jsonrpc": "2.0",
       "id": "flow-dup-001",
