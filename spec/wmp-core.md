@@ -375,6 +375,7 @@ WMP extends the standard JSON-RPC 2.0 error code space:
 | -31018 | Policy unsupported | One or more applicable policies cannot be enforced |
 | -31019 | Plaintext hash mismatch | Decrypted plaintext does not match the sender's `plaintext_hash` commitment (§5.2.1) |
 | -31020 | Issuer not entitled | The issuer of an OID4VCI offer is not registered to issue the credential configurations it offers (OpenID4x Section 3.1.6) |
+| -31021 | (reserved) | Not assigned. Reserved; an implementation MUST NOT use it for another meaning |
 | -31022 | Group not found | The MLS group named by `group_id` is unknown to the relay, or the sender is not a member of it |
 
 #### 3.8.1 `-31005` Capability not supported
@@ -917,7 +918,7 @@ Point-to-point messages within a session:
 }
 ```
 
-A responder that only orchestrates flows for its client, with no other participant in the session to deliver to (for example a wallet backend in a `tls` session with the wallet as the only participant), has no recipient for a `wmp.message.deliver`. When such a responder receives a `wmp.message.deliver` **request** (one that carries an `id`) it MUST answer `-31008` (Participant not found) and MUST NOT hand the message to its flow engine; it does not acknowledge it. It handles an inbound `wmp.message.ack` or `wmp.message.status` notification by logging it and counting it in a metric, not by routing it to the flow engine, and sends no response.
+A responder that only orchestrates flows for its client, with no other participant in the session to deliver to (for example a wallet backend in a `tls` session with the wallet as the only participant), has no recipient for a `wmp.message.deliver`. When such a responder receives a `wmp.message.deliver` **request** (one that carries an `id`) it MUST NOT hand the message to its flow engine and does not acknowledge it. It answers `-31005` (Capability not supported) with `data` `{"unsupported": "messaging"}` when the session did not negotiate `messaging` (Section 3.8.1 and Section 10.3), and `-31008` (Participant not found) when the session negotiated `messaging` and has no recipient. It handles an inbound `wmp.message.ack` or `wmp.message.status` notification by logging it and counting it in a metric, not by routing it to the flow engine, and sends no response.
 
 ### 5.2 Group Messages
 
