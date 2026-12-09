@@ -385,7 +385,7 @@ Alice's Wallet ──> Alice's Relay ──> Bob's Relay <── Bob's Wallet
                    (relay-to-relay federation)
 ```
 
-Inter-relay routing uses standard WMP transport (one relay connects to the other's endpoint), or another protocol that the relays agree on (for AS4, see [wmp-edelivery.md](wmp-edelivery.md) Section 7.4). A relay authenticates to the next relay as itself (Section 8.7.3 of wmp-core.md). The session-ownership rules of Sections 4.3.1 and 4.5 apply to participant connections; on a connection authenticated as a relay, Section 8.7.3 of wmp-core.md applies instead. The relay chain (§5.7 of wmp-core.md) records the path.
+Inter-relay routing uses standard WMP transport (one relay connects to the other's endpoint), or another protocol that the relays agree on (for AS4, see [wmp-edelivery.md](wmp-edelivery.md) Section 7.4). A relay authenticates to the next relay as itself (Section 8.7.3 of wmp-core.md). The session-ownership rules of Sections 4.3.1 and 4.5 apply to participant connections and to every event-stream GET and stream-ticket request; for forwarded JSON-RPC messages on a connection authenticated as a relay, Section 8.7.3 of wmp-core.md applies instead. The relay chain (§5.7 of wmp-core.md) records the path.
 
 ### 6.3 Hybrid Topology
 

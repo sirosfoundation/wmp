@@ -454,6 +454,7 @@ Two WMP relays (for example two ERDS providers) MAY carry WMP messages to each o
 - A payload is one message. A receiving relay that gets anything else (for example `params` alone, or a batch) refuses it.
 - **Responses.** A JSON-RPC response (`result` or `error`) to a request that arrived as an AS4 payload is sent back as its own AS4 payload, with the same media type, to the sending relay. It is correlated by the JSON-RPC `id` of the request, and at the AS4 level by `RefToMessageId` of the request's message. A response carries no `relay_chain` entry: only messages whose `params` hold a `wmp` object do. Its provenance is the AS4 hop: the AS4 signature and receipt authenticate the party that sent it.
 - The AS4 binding itself (Service, Action, PayloadType, the receipt) is left to EN 319 522-4-1 and the deployment profile.
+- The receiving relay maps the authenticated AS4 sender (the party that signed the AS4 message) to a WMP `relay_id` in its peer-relay configuration, and applies the checks of wmp-core.md Section 8.7.3 (peer authorization for the sender's identifier, chain verification, replay checks under Section 8.5) before it accepts the payload. An AS4 sender with no entry is trusted for nothing.
 - Both relays append their `relay_chain` entries on intake (wmp-core.md Section 5.7): the receiving relay appends when it accepts the AS4 message. `relay` is each relay's own WMP endpoint, not its AS4 endpoint.
 - An AS4 receipt is evidence of the AS4 hop. A relay handles it as wmp-evidence.md Section 5.1 describes.
 
