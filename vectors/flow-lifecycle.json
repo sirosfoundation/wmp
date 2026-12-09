@@ -1723,8 +1723,8 @@
        "vct": "urn:example:vct"
       }
      ],
-     "refresh_token": "rt-secret-3",
-     "dpop_jwk": "{\"kty\":\"EC\",\"d\":\"s\"}"
+     "refresh\u005ftoken": "rt-secret-3",
+     "dpop\u005fjwk": "{\"kty\":\"EC\",\"d\":\"s\"}"
     }
    }
   },
@@ -3492,7 +3492,7 @@
     },
     "flow_id": "flow-vci-001-sign-es384",
     "result": {
-     "proof_jwt": "eyJhbGciOiJFUzM4NCJ9",
+     "proof_jwt": "eyJ0eXAiOiJvcGVuaWQ0dmNpLXByb29mK2p3dCIsImFsZyI6IkVTMzg0IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0zODQiLCJ4IjoieGQ4NTlnMG5wSDduVjExNGVuckN2MHdVdjFPeDJtSU4zZHdfdEJ2SGxQWmZGWDVobzhfaUpXLUpqekw2UDFhdyIsInkiOiI0R0RSbVhGbkdlRjY2WFI2RXdpZHd6aXZ5R2MtRWpmcXFMbkNDSDRoek9BREJkd0hCR1JmUTczeUQwRXRJcUt3In19.eyJhdWQiOiJodHRwczovL2lzc3Vlci5leGFtcGxlLmNvbSIsImlhdCI6MTc5NTUyNjQwMCwibm9uY2UiOiJuLTBTNl9XekEyTWoifQ.Jm3wS-coHxgdexNgzH8g7sPXwV71EaUjzSvgO2qbz9Ra0dN0lDZGPgqkuYrKO4EjI7gcgKC2AmcnBWSFxCGHCUSywc39VGia9Zf4njkJ_xSCp-whoC4dok9YXFCPR1bw",
      "credential_response_encryption_jwk": {
       "kty": "EC",
       "crv": "P-384",
@@ -3505,7 +3505,174 @@
    }
   },
   "expected_response": null,
-  "notes": "The proof JWT's header segment decodes to {\"alg\":\"ES384\"} \u2014 the algorithm was chosen from the issuer's advertised proof_signing_alg_values_supported. The ephemeral credential-response encryption key is P-384 (the crv member says which curve the issuer must encrypt to). Public coordinates only; the private key never leaves the client."
+  "notes": "The proof JWT is a real ES384 signature (RFC 7518 Section 3.4, 96-byte R||S) by the P-384 jwk in its header, over aud https://issuer.example.com, iat 1795526400 and nonce n-0S6_WzA2Mj; tests/test_vectors.py verifies it. Its header alg ES384 was chosen from the issuer's advertised proof_signing_alg_values_supported. The ephemeral credential-response encryption key is P-384 (the crv member says which curve the issuer must encrypt to). Public coordinates only; the private key never leaves the client."
+ },
+ {
+  "id": "flow-sign-generate-proof-es384-only",
+  "description": "Sign flow requesting a key proof from an issuer that accepts only ES384.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "flow-vci-001-sign-req",
+   "method": "wmp.flow.start",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:issuer.example.com"
+    },
+    "flow_type": "sign",
+    "flow_id": "flow-vci-001-sign",
+    "params": {
+     "action": "generate_proof",
+     "parent_flow_id": "flow-vci-001",
+     "nonce": "n-0S6_WzA2Mj",
+     "audience": "https://issuer.example.com",
+     "count": 1,
+     "proof_type": "jwt",
+     "proof_types_supported": {
+      "jwt": {
+       "proof_signing_alg_values_supported": [
+        "ES384"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "notes": "openid4x 3.1.5. The client signs the proof with an ES384 (P-384) key and the proof header alg is ES384. It MUST NOT sign with ES256, even when it holds an ES256 hardware key. A client with no ES384 key that cannot create one ends the sub-flow as in flow-sign-unsupported-algorithm. flow-sign-result-es384-proof-p384-encryption-key shows a valid ES384 proof."
+ },
+ {
+  "id": "flow-sign-generate-proof-es256-es384",
+  "description": "Sign flow requesting a key proof from an issuer that accepts ES256 and ES384, for a wallet that holds keys of both algorithms.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "flow-vci-001-sign-req",
+   "method": "wmp.flow.start",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:issuer.example.com"
+    },
+    "flow_type": "sign",
+    "flow_id": "flow-vci-001-sign",
+    "params": {
+     "action": "generate_proof",
+     "parent_flow_id": "flow-vci-001",
+     "nonce": "n-0S6_WzA2Mj",
+     "audience": "https://issuer.example.com",
+     "count": 1,
+     "proof_type": "jwt",
+     "proof_types_supported": {
+      "jwt": {
+       "proof_signing_alg_values_supported": [
+        "ES256",
+        "ES384"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "notes": "openid4x 3.1.5. Both algorithms are acceptable; the client picks one by its own preference order (a default that prefers a hardware ES256 key gives ES256; flow-sign-generate-proof-es384-from-issuer-list is a client that picks ES384). The proof header alg names the algorithm it used, and the key in the proof is a key of that algorithm."
+ },
+ {
+  "id": "flow-sign-unsupported-algorithm",
+  "description": "A wallet that holds no key for any algorithm the issuer lists ends the sign sub-flow: -31006 with data.reason unsupported_algorithm.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.error",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001-sign",
+    "code": -31006,
+    "message": "Flow error",
+    "data": {
+     "reason": "unsupported_algorithm"
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "openid4x 3.1.5. The client never signs with an algorithm outside proof_signing_alg_values_supported; the server fails the issuance."
+ },
+ {
+  "id": "flow-sign-generate-proof-response-encryption-p384",
+  "description": "Sign flow requesting a key proof and a credential-response encryption key, where the server accepts a P-256 or a P-384 key (crv_values_supported).",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "flow-vci-001-sign-req",
+   "method": "wmp.flow.start",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "did:web:issuer.example.com"
+    },
+    "flow_type": "sign",
+    "flow_id": "flow-vci-001-sign",
+    "params": {
+     "action": "generate_proof",
+     "parent_flow_id": "flow-vci-001",
+     "nonce": "n-0S6_WzA2Mj",
+     "audience": "https://issuer.example.com",
+     "count": 1,
+     "credential_response_encryption": {
+      "alg": "ECDH-ES",
+      "enc": "A256GCM",
+      "required": true,
+      "crv_values_supported": [
+       "P-256",
+       "P-384"
+      ]
+     },
+     "proof_type": "jwt",
+     "proof_types_supported": {
+      "jwt": {
+       "proof_signing_alg_values_supported": [
+        "ES256"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "notes": "openid4x 3.1.5.1. The client generates a fresh ephemeral key on one of the listed curves and returns its public JWK. Absent crv_values_supported means [\"P-256\"]. A key on a curve that is not listed is unusable and fails the issuance."
+ },
+ {
+  "id": "flow-sign-result-credential-response-key-p384",
+  "description": "Sign result of generate_proof carrying the client's public P-384 response-encryption JWK.",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.complete",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vci-001-sign",
+    "result": {
+     "proof_jwt": "eyJ0ZXN0",
+     "credential_response_encryption_jwk": {
+      "kty": "EC",
+      "crv": "P-384",
+      "x": "6AnCGpi-1zTsTtS41tm7zpn3BxXKyFYfKbzX1_lcOEXyBqGGf8NYRkA9IrdLU2b5",
+      "y": "2OziZSP6JctiCktOYRkFMqA2O7SP7VjtDPr2TDBQ0hrlLxTiDxvYuf-9urk6OywG",
+      "use": "enc",
+      "alg": "ECDH-ES"
+     }
+    }
+   }
+  },
+  "expected_response": null,
+  "notes": "Answer to flow-sign-generate-proof-response-encryption-p384. Public coordinates only (48 bytes each for P-384, RFC 7518 Section 6.2.1.2); the point is on P-384, which tests/test_vectors.py checks."
  },
  {
   "id": "flow-vci-complete-encrypted-blind-p384-dpop",

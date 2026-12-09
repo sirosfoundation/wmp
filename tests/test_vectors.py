@@ -9,6 +9,8 @@ and the directory in step, validates every vector against vector-schema.json,
 and checks that error codes are ones WMP Core Section 3.8 defines and that
 transport-http vectors only use variables an earlier step bound.
 """
+import base64
+import hashlib
 import json
 import pathlib
 import re
@@ -216,6 +218,144 @@ class IssuerEntitlementVectors(unittest.TestCase):
                 self.assertEqual(p["code"], -31006, v["id"])
                 self.assertEqual(list(untrusted.iter_errors(p["data"])), [], v["id"])
         self.assertEqual(seen, 4)
+
+
+# NIST curves (FIPS 186-5 / SEC 2): p, a, b, n, Gx, Gy, coordinate length.
+CURVES = {
+    "P-256": (2**256 - 2**224 + 2**192 + 2**96 - 1, -3,
+              0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B,
+              0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551,
+              0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296,
+              0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5, 32),
+    "P-384": (2**384 - 2**128 - 2**96 + 2**32 - 1, -3,
+              0xB3312FA7E23EE7E4988E056BE3F82D19181D9C6EFE8141120314088F5013875AC656398D8A2ED19D2A85C8EDD3EC2AEF,
+              0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFC7634D81F4372DDF581A0DB248B0A77AECEC196ACCC52973,
+              0xAA87CA22BE8B05378EB1C71EF320AD746E1D3B628BA79B9859F741E082542A385502F25DBF55296C3A545E3872760AB7,
+              0x3617DE4A96262C6F5D9E98BF9292DC29F8F41DBD289A147CE9DA3113B5F0B8C00A60B1CE1D7E819D7A431D7C90EA0E5F, 48),
+}
+ALG_CURVE_HASH = {"ES256": ("P-256", "sha256"), "ES384": ("P-384", "sha384")}
+
+
+def b64d(s):
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+
+def jwk_point(jwk):
+    """The (curve, x, y) of an EC JWK; fails unless the point is on the named curve."""
+    p, a, b, _, _, _, size = CURVES[jwk["crv"]]
+    xb, yb = b64d(jwk["x"]), b64d(jwk["y"])
+    assert len(xb) == size and len(yb) == size, "coordinate length"
+    x, y = int.from_bytes(xb, "big"), int.from_bytes(yb, "big")
+    assert (y * y - (x * x * x + a * x + b)) % p == 0, "point not on curve"
+    return jwk["crv"], (x, y)
+
+
+def _add(crv, P, Q):
+    p, a = CURVES[crv][0], CURVES[crv][1]
+    if P is None:
+        return Q
+    if Q is None:
+        return P
+    if P[0] == Q[0] and (P[1] + Q[1]) % p == 0:
+        return None
+    if P == Q:
+        m = (3 * P[0] * P[0] + a) * pow(2 * P[1], -1, p) % p
+    else:
+        m = (Q[1] - P[1]) * pow(Q[0] - P[0], -1, p) % p
+    x = (m * m - P[0] - Q[0]) % p
+    return x, (m * (P[0] - x) - P[1]) % p
+
+
+def _mul(crv, k, P):
+    R = None
+    while k:
+        if k & 1:
+            R = _add(crv, R, P)
+        P = _add(crv, P, P)
+        k >>= 1
+    return R
+
+
+def jws_verifies(compact, jwk):
+    """ECDSA verification (FIPS 186-5) of a compact JWS with raw R||S (RFC 7518 Section 3.4)."""
+    header = json.loads(b64d(compact.split(".")[0]))
+    crv, hname = ALG_CURVE_HASH[header["alg"]]
+    if jwk["crv"] != crv:
+        return False
+    _, Q = jwk_point(jwk)
+    _, _, _, n, gx, gy, size = CURVES[crv]
+    signing_input, sig = compact.rsplit(".", 1)
+    raw = b64d(sig)
+    if len(raw) != 2 * size:
+        return False
+    r, s = int.from_bytes(raw[:size], "big"), int.from_bytes(raw[size:], "big")
+    if not (0 < r < n and 0 < s < n):
+        return False
+    e = int.from_bytes(hashlib.new(hname, signing_input.encode()).digest(), "big")
+    w = pow(s, -1, n)
+    R = _add(crv, _mul(crv, e * w % n, (gx, gy)), _mul(crv, r * w % n, Q))
+    return R is not None and R[0] % n == r
+
+
+class AlgorithmVectors(unittest.TestCase):
+    """ES384 / P-384 vectors (openid4x 3.1.5, 3.1.5.1) carry real keys and signatures."""
+
+    def vector(self, vid):
+        return next(v for _, v in all_vectors() if v["id"] == vid)
+
+    def test_response_encryption_jwks_are_on_their_curve(self):
+        seen = set()
+        for _, v in all_vectors():
+            for n in walk(v):
+                if isinstance(n, dict) and isinstance(n.get("credential_response_encryption_jwk"), dict):
+                    jwk = n["credential_response_encryption_jwk"]
+                    self.assertNotIn("d", jwk, v["id"])
+                    seen.add(jwk_point(jwk)[0])
+        self.assertEqual(seen, {"P-256", "P-384"})
+
+    def test_response_keys_are_on_a_listed_curve(self):
+        for start_id, result_id in (
+            ("flow-sign-generate-proof-response-encryption-p384", "flow-sign-result-credential-response-key-p384"),
+            ("flow-sign-generate-proof-es384-from-issuer-list", "flow-sign-result-es384-proof-p384-encryption-key"),
+        ):
+            enc = self.vector(start_id)["input"]["params"]["params"]["credential_response_encryption"]
+            listed = enc.get("crv_values_supported", ["P-256"])
+            jwk = self.vector(result_id)["input"]["params"]["result"]["credential_response_encryption_jwk"]
+            self.assertIn(jwk["crv"], listed, result_id)
+            self.assertEqual(jwk_point(jwk)[0], "P-384", result_id)
+
+    def test_es384_proof_uses_a_listed_algorithm_and_verifies(self):
+        start = self.vector("flow-sign-generate-proof-es384-from-issuer-list")
+        listed = start["input"]["params"]["params"]["proof_types_supported"]["jwt"]["proof_signing_alg_values_supported"]
+        proof = self.vector("flow-sign-result-es384-proof-p384-encryption-key")["input"]["params"]["result"]["proof_jwt"]
+        header = json.loads(b64d(proof.split(".")[0]))
+        payload = json.loads(b64d(proof.split(".")[1]))
+        self.assertEqual(header["alg"], "ES384")
+        self.assertIn(header["alg"], listed)
+        self.assertEqual(payload["nonce"], start["input"]["params"]["params"]["nonce"])
+        self.assertEqual(payload["aud"], start["input"]["params"]["params"]["audience"])
+        self.assertTrue(jws_verifies(proof, header["jwk"]))
+        tampered = proof[:-4] + ("AAAA" if not proof.endswith("AAAA") else "BBBB")
+        self.assertFalse(jws_verifies(tampered, header["jwk"]))
+
+    def test_unsupported_algorithm_refusal(self):
+        p = self.vector("flow-sign-unsupported-algorithm")["input"]["params"]
+        self.assertEqual((p["code"], p["data"]), (-31006, {"reason": "unsupported_algorithm"}))
+
+
+class EscapedMemberNameVector(unittest.TestCase):
+    """flow-vci-replay-redaction-escaped-member-name only tests something while the file
+    spells the secret member names with a JSON escape; a re-serialisation decodes them."""
+
+    def test_raw_file_keeps_the_escapes(self):
+        raw = (VECTORS / "flow-lifecycle.json").read_text()
+        start = raw.index('"id": "flow-vci-replay-redaction-escaped-member-name"')
+        end = raw.index('"expected_replay"', start)
+        region = raw[start:end]
+        self.assertIn('"refresh\\u005ftoken":', region)
+        self.assertIn('"dpop\\u005fjwk":', region)
+        self.assertNotIn('"refresh_token":', region)
+        self.assertNotIn('"dpop_jwk":', region)
 
 
 if __name__ == "__main__":
