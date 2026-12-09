@@ -183,7 +183,8 @@ Two terms are used below: the **event buffer** is the bounded per-session record
 - A ticket carries at least 128 bits from a cryptographically secure source, is single-use, is valid for at most 60 seconds, and is bound to one session and one principal. The server redeems it when the stream opens and refuses a ticket that is expired, used, or bound to another session or principal with `401`.
 - A ticket is accepted only on the event-stream GET. It is not a credential for any other request.
 - A server MUST NOT log the ticket, and the URL carrying it MUST NOT be passed on in a `Referer`.
-- An `EventSource` that reconnects by itself would reuse a spent ticket and receive `401`. The client closes it, obtains a new ticket and opens a new stream with its cursor in `last_event_id` (Section 4.3.3).
+- An `EventSource` that reconnects by itself would reuse a spent ticket and fail without telling the page why (a browser `EventSource` exposes neither the status nor the body). The client therefore closes it on any error, obtains a new ticket and opens a new stream with its cursor in `last_event_id` (Section 4.3.3).
+- The ticket request carries the client's cursor: `POST /wmp/events/ticket` with an optional body `{"last_event_id": "<cursor>"}`. The server validates the cursor as Section 4.3.4 describes and, when it presents a gap, answers `410` to this POST, which the page can observe. The client then discards the cursor and recovers as Section 4.3.4 says. The ticket is bound to the cursor it was issued for, and the stream GET that redeems it replays from that cursor.
 - A deployment that serves the page and the stream from one site MAY instead use a `Secure`, `HttpOnly`, `SameSite=Strict` cookie that authenticates the principal. A request authenticated that way is bound to the principal exactly as a bearer request is.
 
 A long-lived bearer token in the query string (`token`, Section 3.4) MUST NOT be accepted on the event stream.

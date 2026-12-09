@@ -2400,7 +2400,7 @@ A responder fails closed on credentials:
 - A `wmp.session.create` is refused the same way and no session is created. A create with an `invitation_nonce` follows [wmp-invitation.md](wmp-invitation.md) Section 5.4.
 - A responder with no verifier configured for a credential type (no authorization server for bearer tokens, no trust anchor for `x5c`) refuses credentials of that type.
 
-**Development mode.** A deployment MAY offer a mode that accepts an unverified bearer string as the subject, only when every one of these holds: it is enabled by explicit configuration whose default is off; it logs a warning when it starts and for every session it creates; it is never advertised in the well-known configuration; and it is never used with `mls` security mode, evidence, signing or any capability whose guarantees rest on authentication. A deployment in this mode does not claim conformance.
+**Development mode.** A deployment MAY offer a mode that accepts an unverified bearer string as the subject, only when every one of these holds: it is enabled by explicit configuration whose default is off; it logs a warning when it starts and for every session it creates; it is never advertised in the well-known configuration; and it is never used with the `mls` or `mls-optional` security mode, evidence, signing or any capability whose guarantees rest on authentication. A deployment in this mode does not claim conformance.
 
 #### 8.2.2 Trust anchors and the identifiers they vouch for
 
@@ -2408,8 +2408,6 @@ A deployment configures each trust anchor (for `x5c`, `mtls`, DPoP chains and DI
 
 - a **literal prefix**, which matches every identifier that begins with it, character for character (for example `did:web:example.eu:` matches `did:web:example.eu:alice`).
 - for a DNS-based scheme (`x509:san:dns:`), a **domain entry** `x509:san:dns:example.eu`, which matches the name `example.eu` and every name below it, on a label boundary (`alice.example.eu` matches; `notexample.eu` does not). A wildcard character in an entry has no meaning and is not interpreted.
-
-A deployment also configures each peer relay it forwards for with the sender identifiers it may forward without a Section 5.4 signature, in the same two forms (Section 8.7.3). A principal whose identifier is outside the entries of the anchor that vouches for its credential is refused as in Section 8.2.1. An anchor configured with no prefixes vouches for nothing. A deployment that deliberately lets every anchor vouch for every identifier states that in its configuration and documentation; it is not the default.
 
 **Gates apply to every principal type.** A deployment that gates bearer principals (an allow-list, a revocation or token-issued-at cutoff, tenant access) gates every other principal type too. A gate whose input a principal cannot carry (a DPoP proof carries no tenant claim and no token issued-at time) takes its value from the configuration of the trust anchor that vouched for the principal (Section 8.2.2), and when that configuration has no value the gate refuses. A gate MUST NOT pass because its input is absent.
 
