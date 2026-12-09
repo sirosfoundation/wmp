@@ -110,5 +110,35 @@
       }
     },
     "notes": "Signature computed over JCS-canonicalized params (excluding wmp metadata). Verifiable by third parties."
+  },
+  {
+    "id": "message-deliver-with-signature-es384",
+    "description": "Deliver a message with an ES384 non-repudiation signature.",
+    "conformance_level": "registered",
+    "input": {
+      "jsonrpc": "2.0",
+      "method": "wmp.message.deliver",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "session_id": "ses-a1b2c3d4",
+          "sender": "x509:san:dns:alice.example.com",
+          "timestamp": "2026-04-29T10:15:30Z",
+          "signature": {
+            "alg": "ES384",
+            "kid": "x509:san:dns:alice.example.com#key-2",
+            "value": "Qx9rT2..."
+          }
+        },
+        "to": [
+          "x509:san:dns:bob.example.com"
+        ],
+        "content_type": "application/json",
+        "body": {
+          "text": "Signed message"
+        }
+      }
+    },
+    "notes": "As message-deliver-with-signature, with an ES384 (P-384, SHA-384) key. The algorithm comes from the signature alg, never from the sender or its other keys."
   }
 ]

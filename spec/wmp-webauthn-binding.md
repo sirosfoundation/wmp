@@ -406,7 +406,7 @@ When the wallet acts as a passkey provider:
 
 - The `user_master_key` used for per-RP key derivation MUST be stored in a secure enclave, HSM, or equivalent tamper-resistant hardware.
 - Key derivation MUST use a KDF with domain separation: `HKDF-SHA-256(ikm=user_master_key, salt=<empty>, info="wmp-webauthn:" || rpId)`.
-- The derived credential key pair MUST use an algorithm supported by WebAuthn (RECOMMENDED: ES256 / P-256).
+- The derived credential key pair MUST use an algorithm supported by WebAuthn that the RP lists in `pubKeyCredParams` (RECOMMENDED: ES256 / P-256, COSE `-7`, or ES384 / P-384, COSE `-35`). The provider records the algorithm with each credential and refuses a registration when it supports none of the listed algorithms.
 - The passkey provider MUST verify `rpId` against the calling origin before signing — this is enforced by the platform's WebAuthn API but implementations MUST NOT bypass it.
 - Credential IDs MUST be opaque and unlinkable across RPs. RECOMMENDED: `credential_id = HMAC-SHA-256(user_master_key, rpId)` (deterministic, no storage needed).
 
