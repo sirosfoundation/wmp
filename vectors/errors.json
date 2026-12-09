@@ -517,5 +517,68 @@
       }
     },
     "notes": "Invitation Section 5.3. The invitation stored with the nonce names session ses-join001 and the TLS client certificate of x509:san:dns:bob.example.com verifies; join_session_id names ses-other999. The responder uses the stored session id and refuses the mismatch."
+  },
+  {
+    "id": "error-deliver-sender-not-principal",
+    "description": "A deliver whose wmp.sender is not the session's authenticated principal is refused.",
+    "conformance_level": "basic",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "msg-snd-001",
+      "method": "wmp.message.deliver",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "session_id": "ses-a1b2c3d4",
+          "sender": "x509:san:dns:mallory.example.com"
+        },
+        "to": [
+          "x509:san:dns:bob.example.com"
+        ],
+        "content_type": "text/plain",
+        "body": "Hello"
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "msg-snd-001",
+      "error": {
+        "code": -31002,
+        "message": "Not authorized"
+      }
+    },
+    "notes": "Core Section 5.1. Session ses-a1b2c3d4 is bound to x509:san:dns:alice.example.com (Section 8.7.1). The message is neither stored nor forwarded."
+  },
+  {
+    "id": "error-flow-start-id-in-use",
+    "description": "A wmp.flow.start whose flow_id the session already used is refused and the flow is left alone.",
+    "conformance_level": "flows",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "flow-dup-001",
+      "method": "wmp.flow.start",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "session_id": "ses-a1b2c3d4",
+          "sender": "x509:san:dns:alice.example.com"
+        },
+        "flow_type": "oid4vp",
+        "flow_id": "flow-1"
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "flow-dup-001",
+      "error": {
+        "code": -31006,
+        "message": "Flow error",
+        "data": {
+          "reason": "flow_id_in_use",
+          "retryable": false
+        }
+      }
+    },
+    "notes": "Core Section 6.1. flow-1 is live in ses-a1b2c3d4. It is not replaced."
   }
 ]

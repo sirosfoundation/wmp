@@ -213,7 +213,7 @@ The `wmp` object within `params` or `result` carries protocol metadata:
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `version` | string | REQUIRED | Protocol version (e.g., `"0.1"`) |
-| `session_id` | string | OPTIONAL | Session identifier. Omitted for session creation requests. |
+| `session_id` | string | OPTIONAL | Session identifier. Omitted for session creation requests. On every transport binding, a session-scoped request other than `wmp.session.create` MUST name its session by the binding's carrier (this member, and on HTTPS also the `Wmp-Session-Id` header or the `session_id` query parameter, wmp-transport.md Section 4.5); a request that names none is refused with `-32602` and is not run. A responder does not choose a session for it. Three kinds of request select their session or sessions by a method parameter, or need none, and are exempt: `wmp.session.resume` (`params.session_id`, Section 4.5.1), the MLS fetch of sessions (`params.sessions`, wmp-mls.md Section 5.4), and the sessionless `wmp.relay.register` (wmp-transport.md Section 6.5). |
 | `sender` | string | OPTIONAL | Sender identifier (DID, URI, or opaque ID). |
 | `sender_delegate` | object | OPTIONAL | Delegate acting on behalf of the sender (see Section 3.3). |
 | `timestamp` | string | OPTIONAL | ISO 8601 timestamp. |
@@ -377,6 +377,10 @@ WMP extends the standard JSON-RPC 2.0 error code space:
 | -31020 | Issuer not entitled | The issuer of an OID4VCI offer is not registered to issue the credential configurations it offers (OpenID4x Section 3.1.6) |
 | -31021 | (reserved) | Not assigned. Reserved; an implementation MUST NOT use it for another meaning |
 | -31022 | Group not found | The MLS group named by `group_id` is unknown to the relay, or the sender is not a member of it |
+
+#### 3.8.0 MLS methods without a group
+
+A `wmp.mls.*` request in a session whose negotiated security mode does not establish MLS (neither `mls` nor `mls-optional`, Section 4.2.3) is refused with `-31005` and `data` `{"unsupported": "mls"}`. In a session whose mode does establish MLS, a method that acts on a group (everything except `wmp.mls.group.create`, which introduces a new `group_id`) is refused with `-31022` (Group not found) when the session holds no group, or when the request names a `group_id` the session does not hold. A request that names no `group_id` acts on the session's own group (wmp-mls.md Sections 3.3 to 3.5); it is refused with `-31022` when the session holds none, and also when the sender is not a member of that group (for example after its removal, Section 8.12). The other checks (`-32602` for bad params, `-31004` for MLS processing errors) still apply and are not replaced by this paragraph. `-31004` is for a failure while processing a message for a group that is known (a malformed Commit, a wrong epoch).
 
 #### 3.8.1 `-31005` Capability not supported
 
@@ -920,6 +924,8 @@ Point-to-point messages within a session:
 }
 ```
 
+**Sender and recipients.** `wmp.sender` MUST equal the participant identifier of the authenticated principal that the session is bound to (Section 8.7.1). A responder that receives a `wmp.message.deliver` whose `wmp.sender` differs refuses it with `-31002` (Not authorized) and does not store or forward it; relays forwarding for another participant follow Section 8.7.3. `to` is a list of participant identifiers (Section 7.4), never session identifiers. Each MUST name a participant of the session; one that does not is refused with `-31008` (Participant not found), and no recipient receives the message.
+
 A responder that only orchestrates flows for its client, with no other participant in the session to deliver to (for example a wallet backend in a `tls` session with the wallet as the only participant), has no recipient for a `wmp.message.deliver`. When such a responder receives a `wmp.message.deliver` **request** (one that carries an `id`) it MUST NOT hand the message to its flow engine and does not acknowledge it. It answers `-31005` (Capability not supported) with `data` `{"unsupported": "messaging"}` when the session did not negotiate `messaging` (Section 3.8.1 and Section 10.3), and `-31008` (Participant not found) when the session negotiated `messaging` and has no recipient. It handles an inbound `wmp.message.ack` or `wmp.message.status` notification by logging it and counting it in a metric, not by routing it to the flow engine, and sends no response.
 
 ### 5.2 Group Messages
@@ -1051,6 +1057,8 @@ A `failed` or `rejected` acknowledgment MAY carry `reason`, an object with the f
 When the `offline` capability is negotiated and a recipient is disconnected, the server queues messages for later delivery. The `wmp.message.status` notification provides sender visibility into the delivery lifecycle.
 
 **Per-message expiry:** The `expires_at` field in the `wmp` metadata object (§3.2) sets a per-message deadline. If `expires_at` is set and the message is still queued at that time, the server MUST discard it. If `expires_at` is absent, the message uses the `offline.ttl` from capability negotiation. If neither is set, server-default retention applies.
+
+**Acknowledged entries.** This concerns the queue. The transport's event replay (wmp-transport.md Section 4.3.3) is separate: a replayed event is a retained copy of what the server already sent, the client dedupes it by event ID, and the cursor and gap rules of that section are unchanged. A server never redelivers a queued message after the recipient has acknowledged it with `received`, `read` or `processed`. It MAY free the entry as soon as it records the acknowledgment and MUST free it no later than the entry's expiry (per-message `expires_at` or `offline.ttl`). An entry acknowledged with `failed` stays queued until it is retried or expires. The server keeps the message id and the last acknowledgment status of an entry for as long as it keeps the entry or the message could be redelivered, so that a repeated `wmp.message.deliver` with the same id has the effect of one delivery.
 
 **`wmp.message.status` notification** (server → sender):
 
@@ -1666,7 +1674,7 @@ Initiates a new flow. The `flow_type` identifies the type of flow and determines
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `flow_type` | string | REQUIRED | Flow type identifier |
-| `flow_id` | string | REQUIRED | Unique flow identifier (scoped to session) |
+| `flow_id` | string | REQUIRED | Unique flow identifier (scoped to session). A responder refuses a `wmp.flow.start` whose `flow_id` was already used in the session, live or ended, with an error response `-31006` and `data` `{"reason": "flow_id_in_use", "retryable": false}`. It does not replace, restart or otherwise touch the flow that holds the id. |
 | `timeout` | integer | OPTIONAL | Flow timeout in seconds. After expiry, the responder MUST send `wmp.flow.error` with reason `timeout`. If omitted, the profile's default timeout applies (or no timeout). |
 | `params` | object | OPTIONAL | Flow-type-specific parameters |
 

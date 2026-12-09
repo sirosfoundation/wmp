@@ -257,6 +257,8 @@ HTTP requests MUST include the session ID:
 
 Every request except `wmp.session.create` carries one of these; the ID is the one the server assigned (Section 4.3.1). When a request carries the ID in more than one place the values MUST be equal, otherwise the server MUST refuse it with `-32602` (Invalid params).
 
+A session-scoped request other than `wmp.session.create` that names no session, by any of the three means above, is refused with `-32602` (Invalid params) and is not run, whatever the credential. The responder does not choose a session for it, not even when the principal owns exactly one. `wmp.session.resume` (its `session_id` parameter), the MLS fetch (`params.sessions`) and the sessionless `wmp.relay.register` (Section 6.5) are exempt.
+
 In this binding the `last_received_id` of `wmp.session.resume` ([wmp-core.md](wmp-core.md) Section 4.5.1) is the last **event ID** the client received on the event stream (Section 4.3.2), not a message `id`. A client that has no event ID omits it. A server that cannot find the event ID MUST still resume the session (resume is the recovery for a gap, Section 4.3.4) and report what it knows in `missed_messages`.
 
 ### 4.6 Polling Fallback
