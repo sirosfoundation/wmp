@@ -68,7 +68,7 @@ The `evidence` capability MUST be negotiated during session creation.
 | `event_types` | string[] | REQUIRED | Evidence event types this endpoint generates |
 | `repository` | string | OPTIONAL | URL of the evidence repository API |
 | `retention_period` | string | OPTIONAL | ISO 8601 duration for evidence retention (default: `P5Y`) |
-| `signing_algorithm` | string | OPTIONAL | Algorithm for evidence signatures (default: `ES256`, which stays the default for compatibility; `ES384` MAY be used) |
+| `signing_algorithm` | string | OPTIONAL | JWA algorithm the endpoint signs evidence with, from the algorithm registry of [wmp-core.md](wmp-core.md) §5.4a, for example `ES256` or `ES384`. The default `ES256` is deprecated: an endpoint SHOULD state this parameter, and the next major version of this profile makes it REQUIRED with no default. Each evidence signature names its own algorithm in its JWS header `alg`; a verifier uses that, not this value. |
 | `timestamp_authority` | string | OPTIONAL | RFC 3161 TSA endpoint for evidence timestamps |
 | `require_plaintext_hash` | boolean | OPTIONAL | When `true`, MLS-encrypted submissions MUST carry the `plaintext_hash` commitment of [wmp-core.md](wmp-core.md) §5.2.1. Submissions without it are rejected with `submission_rejected`, reason `plaintext_hash_missing`. Default: `false`. See §8.6. |
 

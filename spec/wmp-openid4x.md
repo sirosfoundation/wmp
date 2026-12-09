@@ -290,7 +290,11 @@ During OID4VCI, the orchestrator may need the wallet to generate a key proof. Th
 }
 ```
 
-The `parent_flow_id` field links the sign flow to the parent OID4VCI flow. The sign flow completes with the proof JWT in the result:
+The `parent_flow_id` field links the sign flow to the parent OID4VCI flow.
+
+**Proof algorithm.** When the request carries `proof_types_supported` (the issuer's metadata for the credential configuration), the client signs each proof with an algorithm that the issuer lists in `proof_signing_alg_values_supported` for the proof type it uses, and with a key of that algorithm (the negotiation rule of WMP Core Section 5.4a). Among the listed algorithms the client chooses by its own preference order, so one wallet can hold keys of several algorithms (for example ES256 keys in hardware and ES384 keys in software) and use whichever the issuer accepts. The proof's JOSE header `alg` names the algorithm used. A client that has no key for any listed algorithm and cannot create one ends the sign sub-flow with `wmp.flow.error` code `-31006` and `data` `{"reason": "unsupported_algorithm"}`; the server then fails the issuance. A request without `proof_types_supported` leaves the choice to the client.
+
+The sign flow completes with the proof JWT in the result:
 
 ```json
 {
@@ -317,11 +321,11 @@ The server never holds a credential-response key and never decrypts the issuer's
   "action": "generate_proof", "parent_flow_id": "flow-vci-001",
   "nonce": "n-0S6_WzA2Mj", "audience": "https://issuer.example.com", "proof_type": "jwt", "count": 1,
   "proof_types_supported": {"jwt": {"proof_signing_alg_values_supported": ["ES256", "ES384"]}},
-  "credential_response_encryption": {"alg": "ECDH-ES", "enc": "A256GCM", "required": true}
+  "credential_response_encryption": {"alg": "ECDH-ES", "enc": "A256GCM", "required": true, "crv_values_supported": ["P-256", "P-384"]}
 }
 ```
 
-`alg` and `enc` are the pair negotiated from the issuer metadata (`ECDH-ES`, `ECDH-ES+A128KW`, `ECDH-ES+A192KW`, `ECDH-ES+A256KW` with `A128GCM`, `A256GCM`, `A128CBC-HS256`, `A256CBC-HS512`); the issuer's JWE MUST use exactly that pair. `required` is `true` when the issuer requires encryption. The client generates a fresh ephemeral P-256 or P-384 key per `generate_proof` request, keeps the private key, and returns the public JWK in the sign result as `credential_response_encryption_jwk` (`{"kty":"EC","crv":"P-256" or "P-384","x":"...","y":"...","use":"enc","alg":"<negotiated>"}`, `kid` optional). Absent or empty means declined; with `required: true` the server fails the issuance. An unusable JWK fails the issuance. A `generate_proof` that carries `credential_response_encryption` and neither `proof_type` nor `proof_types_supported` is a request for the key alone: the client returns `credential_response_encryption_jwk` and no proofs. Any request that carries `proof_type` or `proof_types_supported`, with or without `credential_response_encryption`, asks for proofs as in Section 3.1.5, so a request that predates this section keeps its meaning.
+`alg` and `enc` are the pair negotiated from the issuer metadata (`ECDH-ES`, `ECDH-ES+A128KW`, `ECDH-ES+A192KW`, `ECDH-ES+A256KW` with `A128GCM`, `A256GCM`, `A128CBC-HS256`, `A256CBC-HS512`); the issuer's JWE MUST use exactly that pair. `required` is `true` when the issuer requires encryption. `crv_values_supported` lists the curves the server accepts for the client's key, as JWK `crv` names from the key-agreement set of WMP Core Section 5.4a, in the server's order of preference. Absent means `["P-256"]`, so a request that predates this member keeps its meaning. The client generates a fresh ephemeral key per `generate_proof` request on a curve from that list, keeps the private key, and returns the public JWK in the sign result as `credential_response_encryption_jwk` (for example `{"kty":"EC","crv":"P-384","x":"...","y":"...","use":"enc","alg":"<negotiated>"}`; the `crv` says which curve, `kid` optional). Absent or empty means declined; with `required: true` the server fails the issuance. An unusable JWK fails the issuance; a JWK on a curve that the request did not list, or that is not a valid point on its curve, is unusable. A server never replaces the client's key with another. A `generate_proof` that carries `credential_response_encryption` and neither `proof_type` nor `proof_types_supported` is a request for the key alone: the client returns `credential_response_encryption_jwk` and no proofs. Any request that carries `proof_type` or `proof_types_supported`, with or without `credential_response_encryption`, asks for proofs as in Section 3.1.5, so a request that predates this section keeps its meaning.
 
 When the issuer answers with a JWE (for the Credential Request or a Deferred Credential Request) the server starts a sign sub-flow with action `decrypt_credential_response`:
 
@@ -873,6 +877,7 @@ The members below are optional extension members in the sense of WMP Core Sectio
 | `verified_request` | `sign` params (`sign_presentation`); matching request params; `credential_selection` progress payload | object | 7.5 | 0.1.0 |
 | `selection_handle` | `sign` params (`sign_presentation`); `match` result; each element of `selections` in `select_credentials` params | string | 3.2.3.1, 3.3 | 0.1.0 |
 | `credential_response_encryption` | `sign` params (`generate_proof`) | object | 7.6 | 0.1.0 |
+| `crv_values_supported` | `credential_response_encryption` in `sign` params (`generate_proof`) | string[] | 3.1.5.1, 7.6 | 0.1.0 |
 | `jwe`, `deferred` | `sign` params (`decrypt_credential_response`) | string, boolean | 7.6 | 0.1.0 |
 | `credential_response_encrypted` | `oid4vci` completion result | boolean | 3.1.4, 7.6 | 0.1.0 |
 | `context` | `trust_evaluated` progress payload (when `verifier_trust_evaluated` is `true`) | object | 7.4 | 0.1.0 |
@@ -973,7 +978,7 @@ A `did:web:verifier.example.com` request with no verifier policy decision point 
 
 ### 7.6 Credential response encryption (OID4VCI)
 
-Members of the engine-blind issuance flow of Section 3.1.5.1: `credential_response_encryption` (`{alg, enc, required}`) in `generate_proof` params; `jwe` and `deferred` in `decrypt_credential_response` params; `credential_response_encrypted` in the completion result. The client's answers (`credential_response_encryption_jwk`, `transaction_id`, `interval`, `credential_count`, `error`) are members of the sign result. All are additive and ignorable (Core Section 9.5 rule 1): a wallet that does not implement them does not supply a key, which fails a `required` issuance closed and otherwise leaves the issuer response in clear and visible to the orchestrator. `credential_response_encrypted` removes `credentials[].credential` and `credential_metadata` from the completion; a receiver that does not know it would see credentials without values, but it cannot receive one: a wallet that cannot decrypt supplies no key (absent or empty `credential_response_encryption_jwk`, Section 3.1.5.1), so the server fails a `required` issuance and never falls back to a plaintext response, and a response that is not `required` stays in clear. A decryption result carries control members only: never `credentials` or `credential_metadata`.
+Members of the engine-blind issuance flow of Section 3.1.5.1: `credential_response_encryption` (`{alg, enc, required, crv_values_supported}`) in `generate_proof` params; `jwe` and `deferred` in `decrypt_credential_response` params; `credential_response_encrypted` in the completion result. The client's answers (`credential_response_encryption_jwk`, `transaction_id`, `interval`, `credential_count`, `error`) are members of the sign result. All are additive and ignorable (Core Section 9.5 rule 1): a wallet that does not implement them does not supply a key, which fails a `required` issuance closed and otherwise leaves the issuer response in clear and visible to the orchestrator. `credential_response_encrypted` removes `credentials[].credential` and `credential_metadata` from the completion; a receiver that does not know it would see credentials without values, but it cannot receive one: a wallet that cannot decrypt supplies no key (absent or empty `credential_response_encryption_jwk`, Section 3.1.5.1), so the server fails a `required` issuance and never falls back to a plaintext response, and a response that is not `required` stays in clear. A decryption result carries control members only: never `credentials` or `credential_metadata`. A client that does not know `crv_values_supported` returns a P-256 key; a server that did not list `P-256` refuses it, which fails the issuance closed.
 
 ### 7.7 `response_encryption`, `state` and `response_jwe`
 
