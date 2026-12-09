@@ -98,20 +98,23 @@ Evidence events are organized into six categories corresponding to the ERDS even
 | `delivery_attempted` | Message delivery to recipient was attempted | Recipient's relay |
 | `delivery_confirmed` | Message was delivered to the recipient's endpoint | Recipient's relay |
 | `delivery_failed` | Message delivery to recipient permanently failed | Recipient's relay |
-| `delivery_expired` | Message delivery attempt timed out | Sender's relay || `content_handover` | Content was handed over to the recipient (alternative to consignment) | Recipient's relay |
+| `delivery_expired` | Message delivery attempt timed out | Sender's relay |
+| `content_handover` | Content was handed over to the recipient (alternative to consignment) | Recipient's relay |
 | `content_handover_failed` | Handover to the recipient failed | Recipient's relay |
 ### 3.4 Retrieval Events
 
 | Event Type | Description | Generator |
 |------------|-------------|-----------|
 | `retrieval_confirmed` | Recipient retrieved the message from the relay queue | Recipient's relay |
-| `retrieval_timeout` | Recipient did not retrieve the message within the retention period | Recipient's relay || `content_access_tracked` | Recipient accessed the message content (partial or full) | Recipient's relay |
+| `retrieval_timeout` | Recipient did not retrieve the message within the retention period | Recipient's relay |
+| `content_access_tracked` | Recipient accessed the message content (partial or full) | Recipient's relay |
 ### 3.5 Acceptance Events
 
 | Event Type | Description | Generator |
 |------------|-------------|-----------|
 | `acceptance_confirmed` | Recipient explicitly accepted/acknowledged the message content | Recipient |
-| `acceptance_rejected` | Recipient explicitly rejected the message content | Recipient || `acceptance_expired` | Recipient did not accept or reject within the policy-defined period | Recipient's relay |
+| `acceptance_rejected` | Recipient explicitly rejected the message content | Recipient |
+| `acceptance_expired` | Recipient did not accept or reject within the policy-defined period | Recipient's relay |
 
 ### 3.5a Notification Events
 
