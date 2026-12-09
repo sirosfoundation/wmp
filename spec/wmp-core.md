@@ -213,7 +213,7 @@ The `wmp` object within `params` or `result` carries protocol metadata:
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `version` | string | REQUIRED | Protocol version (e.g., `"0.1"`) |
-| `session_id` | string | OPTIONAL | Session identifier. Omitted for session creation requests. |
+| `session_id` | string | OPTIONAL | Session identifier. Omitted for session creation requests. On every transport binding, a request other than `wmp.session.create` (and a notification other than those that carry no session) MUST name its session by the binding's carrier (this member, and on HTTPS also the `Wmp-Session-Id` header or the `session_id` query parameter, wmp-transport.md Section 4.5); a request that names none is refused with `-32602` and is not run. A responder does not choose a session for it. |
 | `sender` | string | OPTIONAL | Sender identifier (DID, URI, or opaque ID). |
 | `sender_delegate` | object | OPTIONAL | Delegate acting on behalf of the sender (see Section 3.3). |
 | `timestamp` | string | OPTIONAL | ISO 8601 timestamp. |
@@ -1058,7 +1058,7 @@ When the `offline` capability is negotiated and a recipient is disconnected, the
 
 **Per-message expiry:** The `expires_at` field in the `wmp` metadata object (§3.2) sets a per-message deadline. If `expires_at` is set and the message is still queued at that time, the server MUST discard it. If `expires_at` is absent, the message uses the `offline.ttl` from capability negotiation. If neither is set, server-default retention applies.
 
-**Acknowledged entries.** A server never redelivers a queued message after the recipient has acknowledged it with `received`, `read` or `processed`. It MAY free the entry as soon as it records the acknowledgment and MUST free it no later than the entry's expiry (per-message `expires_at` or `offline.ttl`). An entry acknowledged with `failed` stays queued until it is retried or expires. The server keeps the message id and the last acknowledgment status of an entry for as long as it keeps the entry or the message could be redelivered, so that a repeated `wmp.message.deliver` with the same id has the effect of one delivery.
+**Acknowledged entries.** This concerns the queue. The transport's event replay (wmp-transport.md Section 4.3.3) is separate: a replayed event is a retained copy of what the server already sent, the client dedupes it by event ID, and the cursor and gap rules of that section are unchanged. A server never redelivers a queued message after the recipient has acknowledged it with `received`, `read` or `processed`. It MAY free the entry as soon as it records the acknowledgment and MUST free it no later than the entry's expiry (per-message `expires_at` or `offline.ttl`). An entry acknowledged with `failed` stays queued until it is retried or expires. The server keeps the message id and the last acknowledgment status of an entry for as long as it keeps the entry or the message could be redelivered, so that a repeated `wmp.message.deliver` with the same id has the effect of one delivery.
 
 **`wmp.message.status` notification** (server → sender):
 
