@@ -770,7 +770,7 @@ Each identifier scheme maps to one or more authentication types:
 
 #### 4.4.8 Per-Request Proof for HTTPS Sessions
 
-When the HTTPS transport cannot carry the client's credential at the TLS level (a load balancer terminates TLS and does not forward the client certificate, a serverless platform has no TLS client-cert hook), the session's per-request binding (§8.7.1) requires a proof on every request. The proof follows the DPoP model (RFC 9449): a compact JWS whose payload binds the request to the session, proving possession of the private key that matches the identity the session was created under.
+When the HTTPS transport cannot carry the client's credential at the TLS level (a load balancer terminates TLS and does not forward the client certificate, a serverless platform has no TLS client-cert hook), the session's per-request binding (§8.7.1) requires a proof on every request. The proof follows the DPoP model (RFC 9449): a compact JWS whose payload binds the request to the session, proving possession of the private key that matches the identity the session was created under. The proof's `alg` is drawn from the algorithm registry (§5.4a); RFC 9449 permits any of its signature algorithms that the session's credential supports.
 
 **Proof format** (RFC 7515 compact JWS, three-segment `header.payload.signature`):
 
@@ -1124,7 +1124,7 @@ The `signature` field is a **compact JWS with detached payload** (RFC 7515 Appen
 
 | Parameter | Required | Description |
 |-----------|----------|-------------|
-| `alg` | REQUIRED | JWA algorithm identifier (`EdDSA`, `ES256`, `ES384`, `PS256`, etc.) |
+| `alg` | REQUIRED | JWA algorithm identifier, from the algorithm registry (§5.4a) |
 | `kid` | REQUIRED | Key identifier — URI referencing the verification key (DID URL, X.509 SKI, JWK thumbprint) |
 | `x5c` | OPTIONAL | X.509 certificate chain (base64-encoded DER, leaf first) |
 | `b64` | REQUIRED | MUST be `false` (RFC 7797 — unencoded payload) |
@@ -1197,6 +1197,43 @@ That is, the value has the form `<header>..<signature>` — two base64url string
 **When to sign:** Non-repudiation signatures are OPTIONAL by default. Profiles MAY require them for specific flow types or capabilities. The `evidence` profile (see [wmp-evidence.md](wmp-evidence.md)) requires signatures on all evidence messages.
 
 **JAdES compatibility:** WMP non-repudiation signatures are structurally compatible with JAdES-B-B (ETSI EN 319 182-1) when the JWS protected header includes the `sigT` (signing time) claim. Implementations operating under EU eIDAS requirements that need qualified or advanced electronic signatures MAY produce full JAdES-B-T signatures by switching to JWS JSON Serialization and including an RFC 3161 timestamp token in the `etsiU` unsigned header array. A WMP profile for JAdES-B-T and above is out of scope for this core specification but MAY be defined in a separate document.
+
+### 5.4a Algorithm Registry
+
+WMP is algorithm-agile: no surface in this suite assumes a signature or key-agreement
+algorithm from a constant, a byte length, or a key size. Every algorithm is data —
+named by an identifier, carried with the key, and negotiated from what the peer
+advertises. This registry is the vocabulary those negotiations draw from. An
+implementation supports the subset it implements: it MUST refuse what it does not
+support, MUST NOT silently fall back, and MUST NOT send an algorithm the peer did not
+advertise (for the per-request proof, §4.4.8; for openid4x proofs and DPoP,
+wmp-openid4x §3.1.5; for evidence signatures, wmp-evidence §2; for the webauthn
+binding's credential keys, wmp-webauthn-binding).
+
+WMP adopts fully-specified identifiers (RFC 9864): the identifier plus the key
+parameters determine the cryptographic operations. A polymorphic name that needs the
+key to name the curve (JOSE `EdDSA`) is legacy; new deployments SHOULD use the
+fully-specified names.
+
+| Family | Identifiers | Key parameters | Reference |
+|--------|-------------|----------------|-----------|
+| ECDSA, NIST curves | `ES256`, `ES384`, `ES512` (JOSE); COSE `-7`, `-35`, `-36` and the fully-specified `ESP256` (`-9`), `ESP384` (`-51`), `ESP512` (`-52`) | JWK `kty` `EC`, `crv` `P-256` / `P-384` / `P-521` | RFC 7518; RFC 9053; RFC 9864 |
+| ECDSA, secp256k1 | `ES256K` (JOSE); COSE `-47` | `crv` `secp256k1` | RFC 8812 |
+| EdDSA, Edwards curves | `Ed25519`, `Ed448` (fully specified); the polymorphic `EdDSA` with `crv` `Ed25519` / `Ed448` is legacy | JWK `kty` `OKP`, `crv` `Ed25519` / `Ed448` | RFC 8037; RFC 9864 |
+| ECDSA, Brainpool curves | COSE `ESB256` (`-265`), `ESB320` (`-266`), `ESB384` (`-267`), `ESB512` (`-268`) | COSE EC2 curves `brainpoolP256r1` (`256`), `brainpoolP320r1` (`257`), `brainpoolP384r1` (`258`), `brainpoolP512r1` (`259`) | RFC 9864; RFC 5639 (the curves); ISO/IEC 18013-5 §9.1.5.2 (the COSE curve registrations) |
+| RSA | `RS256`, `RS384`, `RS512`, `PS256`, `PS384`, `PS512` | JWK `kty` `RSA` | RFC 7518 |
+| ML-DSA (post-quantum) | `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87` (JOSE); COSE `-48`, `-49`, `-50` | JWK `kty` `AKP`, with `alg` REQUIRED and the raw public key in `pub` | RFC 9964; FIPS 204; X.509 per RFC 9881 |
+
+For key agreement (the openid4x credential-response encryption, wmp-openid4x
+§3.1.5.1): `ECDH-ES` over `P-256`, `P-384`, `P-521` (RFC 7518) or `X25519` / `X448`
+(RFC 8037), the curve carried by the ephemeral key's `crv`.
+
+An implementation that meets an identifier outside the registry — or a listed
+identifier it does not implement — fails closed: `-32602` where the identifier arrives
+as a parameter, the surface's own refusal otherwise. Fixed-size buffers are prohibited
+on any surface that can carry a registry signature: an `ML-DSA-87` signature is 4,627
+bytes and its public key 2,592 bytes (RFC 9964), roughly fifty times an `ES256`
+signature.
 
 ### 5.5 Trusted Timestamping
 
