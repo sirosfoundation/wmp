@@ -72,7 +72,7 @@ Implementations that need VCTM resolution SHOULD also negotiate the `resolve` ca
   "oid4vp": {
     "supported_response_modes": ["direct_post", "dc_api"],
     "supported_formats": ["vc+sd-jwt", "mso_mdoc"],
-    "supported_algorithms": ["ES256", "EdDSA"]
+    "supported_algorithms": ["ES256", "ES384", "EdDSA"]
   }
 }
 ```
@@ -316,12 +316,12 @@ The server never holds a credential-response key and never decrypts the issuer's
 "params": {
   "action": "generate_proof", "parent_flow_id": "flow-vci-001",
   "nonce": "n-0S6_WzA2Mj", "audience": "https://issuer.example.com", "proof_type": "jwt", "count": 1,
-  "proof_types_supported": {"jwt": {"proof_signing_alg_values_supported": ["ES256"]}},
+  "proof_types_supported": {"jwt": {"proof_signing_alg_values_supported": ["ES256", "ES384"]}},
   "credential_response_encryption": {"alg": "ECDH-ES", "enc": "A256GCM", "required": true}
 }
 ```
 
-`alg` and `enc` are the pair negotiated from the issuer metadata (`ECDH-ES`, `ECDH-ES+A128KW`, `ECDH-ES+A192KW`, `ECDH-ES+A256KW` with `A128GCM`, `A256GCM`, `A128CBC-HS256`, `A256CBC-HS512`); the issuer's JWE MUST use exactly that pair. `required` is `true` when the issuer requires encryption. The client generates a fresh ephemeral P-256 key per `generate_proof` request, keeps the private key, and returns the public JWK in the sign result as `credential_response_encryption_jwk` (`{"kty":"EC","crv":"P-256","x":"...","y":"...","use":"enc","alg":"<negotiated>"}`, `kid` optional). Absent or empty means declined; with `required: true` the server fails the issuance. An unusable JWK fails the issuance. A `generate_proof` that carries `credential_response_encryption` and neither `proof_type` nor `proof_types_supported` is a request for the key alone: the client returns `credential_response_encryption_jwk` and no proofs. Any request that carries `proof_type` or `proof_types_supported`, with or without `credential_response_encryption`, asks for proofs as in Section 3.1.5, so a request that predates this section keeps its meaning.
+`alg` and `enc` are the pair negotiated from the issuer metadata (`ECDH-ES`, `ECDH-ES+A128KW`, `ECDH-ES+A192KW`, `ECDH-ES+A256KW` with `A128GCM`, `A256GCM`, `A128CBC-HS256`, `A256CBC-HS512`); the issuer's JWE MUST use exactly that pair. `required` is `true` when the issuer requires encryption. The client generates a fresh ephemeral P-256 or P-384 key per `generate_proof` request, keeps the private key, and returns the public JWK in the sign result as `credential_response_encryption_jwk` (`{"kty":"EC","crv":"P-256" or "P-384","x":"...","y":"...","use":"enc","alg":"<negotiated>"}`, `kid` optional). Absent or empty means declined; with `required: true` the server fails the issuance. An unusable JWK fails the issuance. A `generate_proof` that carries `credential_response_encryption` and neither `proof_type` nor `proof_types_supported` is a request for the key alone: the client returns `credential_response_encryption_jwk` and no proofs. Any request that carries `proof_type` or `proof_types_supported`, with or without `credential_response_encryption`, asks for proofs as in Section 3.1.5, so a request that predates this section keeps its meaning.
 
 When the issuer answers with a JWE (for the Credential Request or a Deferred Credential Request) the server starts a sign sub-flow with action `decrypt_credential_response`:
 
