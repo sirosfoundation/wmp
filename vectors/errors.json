@@ -13,7 +13,9 @@
           "session_id": "ses-nonexistent",
           "sender": "x509:san:dns:alice.example.com"
         },
-        "to": ["x509:san:dns:bob.example.com"],
+        "to": [
+          "x509:san:dns:bob.example.com"
+        ],
         "content_type": "text/plain",
         "body": "Hello"
       }
@@ -41,9 +43,13 @@
           "session_id": "ses-mls-opt-001",
           "sender": "x509:san:dns:alice.example.com"
         },
-        "to": ["x509:san:dns:carol.example.com"],
+        "to": [
+          "x509:san:dns:carol.example.com"
+        ],
         "content_type": "application/json",
-        "body": { "relay_target": "x509:san:dns:dave.example.com" }
+        "body": {
+          "relay_target": "x509:san:dns:dave.example.com"
+        }
       }
     },
     "expected_error": {
@@ -52,7 +58,9 @@
       "error": {
         "code": -31003,
         "message": "Encryption required",
-        "data": { "capability": "relay" }
+        "data": {
+          "capability": "relay"
+        }
       }
     },
     "notes": "Assumes relay is in encrypted_capabilities for this session. Message arrived without wmp.encrypted=true."
@@ -82,7 +90,9 @@
       "error": {
         "code": -31005,
         "message": "Capability not supported",
-        "data": { "unsupported": "oid4vci" }
+        "data": {
+          "unsupported": "oid4vci"
+        }
       }
     },
     "notes": "Session was created without oid4vci capability."
@@ -96,7 +106,10 @@
       "id": "msg-err-003",
       "method": "wmp.nonexistent.method",
       "params": {
-        "wmp": { "version": "0.1", "session_id": "ses-a1b2c3d4" }
+        "wmp": {
+          "version": "0.1",
+          "session_id": "ses-a1b2c3d4"
+        }
       }
     },
     "expected_error": {
@@ -358,5 +371,68 @@
       }
     },
     "notes": "Core Section 3.8.2. The recipient decrypted the ciphertext (a placeholder here, as in message-deliver-encrypted-plaintext-hash), hashed the plaintext content object and got something other than plaintext_hash.value. It does not acknowledge, and error.data carries neither the recomputed hash nor plaintext. NOTE FOR HARNESS OWNERS: go-wmp and wmp-js do not define -31019 yet (go-wmp errors.go, wmp-js ErrorCode), so their structural error check fails on this vector until they do; merge this after both define it."
+  },
+  {
+    "id": "error-deliver-sender-not-principal",
+    "description": "A deliver whose wmp.sender is not the session's authenticated principal is refused.",
+    "conformance_level": "basic",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "msg-snd-001",
+      "method": "wmp.message.deliver",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "session_id": "ses-a1b2c3d4",
+          "sender": "x509:san:dns:mallory.example.com"
+        },
+        "to": [
+          "x509:san:dns:bob.example.com"
+        ],
+        "content_type": "text/plain",
+        "body": "Hello"
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "msg-snd-001",
+      "error": {
+        "code": -31002,
+        "message": "Not authorized"
+      }
+    },
+    "notes": "Core Section 5.1. Session ses-a1b2c3d4 is bound to x509:san:dns:alice.example.com (Section 8.7.1). The message is neither stored nor forwarded."
+  },
+  {
+    "id": "error-flow-start-id-in-use",
+    "description": "A wmp.flow.start whose flow_id the session already used is refused and the flow is left alone.",
+    "conformance_level": "basic",
+    "input": {
+      "jsonrpc": "2.0",
+      "id": "flow-dup-001",
+      "method": "wmp.flow.start",
+      "params": {
+        "wmp": {
+          "version": "0.1",
+          "session_id": "ses-a1b2c3d4",
+          "sender": "x509:san:dns:alice.example.com"
+        },
+        "flow_type": "oid4vp",
+        "flow_id": "flow-1"
+      }
+    },
+    "expected_error": {
+      "jsonrpc": "2.0",
+      "id": "flow-dup-001",
+      "error": {
+        "code": -31006,
+        "message": "Flow error",
+        "data": {
+          "reason": "flow_id_in_use",
+          "retryable": false
+        }
+      }
+    },
+    "notes": "Core Section 6.1. flow-1 is live in ses-a1b2c3d4. It is not replaced."
   }
 ]

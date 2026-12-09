@@ -56,7 +56,7 @@ An invitation is a JSON object with the following fields:
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `provider` | string | REQUIRED | The inviter's wallet provider identifier. MUST be a domain-based identifier from which a well-known configuration can be fetched (§7.5.1). Typically `x509:san:dns:<domain>`, or an identifier with a tenant path (`https://<host>/<tenant>`) for a provider on a shared host. |
-| `sender` | string | REQUIRED | The inviter's participant identifier. MAY be a non-discoverable identifier (e.g., `did:key:...`). This is the identity that will appear as the `sender` in subsequent WMP messages. |
+| `sender` | string | REQUIRED | The inviter's participant identifier. MAY be a non-discoverable identifier (e.g., `did:key:...`). This is the identity that will appear as the `sender` in subsequent WMP messages. An implementation writes the participant identifier the principal asserts (the value `wmp.sender` carries, WMP Core §7.4), never an internal key such as a tenant and subject pair. |
 | `nonce` | string | REQUIRED | A unique, cryptographically random value (at least 128 bits of entropy, base64url-encoded). Used to correlate the invitation with the resulting `wmp.session.create`. |
 | `relay` | string | OPTIONAL | The inviter's relay endpoint URL. When present, the invitee MAY use this directly instead of fetching the well-known configuration. When absent, the invitee discovers the relay via the provider's well-known configuration. |
 | `purpose` | string | OPTIONAL | A human-readable or machine-parseable purpose string. Defined values: `session` (general session), `oid4vci` (credential issuance), `oid4vp` (credential presentation), `join` (join existing session). Default: `session`. |
