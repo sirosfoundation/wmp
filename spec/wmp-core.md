@@ -806,7 +806,7 @@ The payload, JCS-canonicalized before signing:
 | `htm` | The HTTP request method (RFC 9449 §4.1's `htm`). |
 | `htu` | The HTTP request URI, without query or fragment (RFC 9449 §4.1's `htu`). |
 | `iat` | The proof's issuance time, unix seconds (RFC 9449 §4.1's `iat`). The receiver MUST reject proofs outside its clock-skew tolerance (§8.5). |
-| `jti` | A unique identifier for this proof (RFC 9449 §4.1's `jti`). A receiver MAY cache recent `jti` values to detect replays; the `iat` window bounds the cache. |
+| `jti` | A unique identifier for this proof (RFC 9449 §4.1's `jti`). A receiver MUST detect a replayed `jti` (see Replay cache below); the `iat` window bounds the cache. |
 | `sid` | The WMP session id. Binds the proof to one session — replay to a different session is impossible by construction. Omitted for authentication on `session.create` messages, mandatory otherwise. |
 
 **Transport:** the proof is sent as the `Authorization` header value with the `DPoP` scheme: `Authorization: DPoP <proof-jws>`. When a bearer token is also present (the `dpop` auth type), the proof doubles as the DPoP proof and the access token hashes into `ath` per RFC 9449.
@@ -816,10 +816,16 @@ The payload, JCS-canonicalized before signing:
 1. Parses the JWS, extracts the certificate chain (or `kid`) from the header, and verifies the signature over the canonicalized payload.
 2. Checks `sid` matches the session the request names.
 3. Checks `htm` and `htu` match the actual request.
-4. Checks `iat` is within the clock-skew tolerance and `jti` has not been seen (when caching).
+4. Checks `iat` is within the clock-skew tolerance and `jti` has not been seen (Replay cache below).
 5. Verifies the certificate chain (or resolves the `kid` against the DID Document) and matches the leaf certificate's SAN (or the key) to the session's authenticated identity (§8.7.1: the same principal).
 
 A proof that fails any check MUST be answered `401` (the HTTPS binding's refusal, wmp-transport §4.3.1), with one exception: a proof that itself verifies, presented for a session that does not exist or is owned by a different principal, is refused as for an unknown session (§8.7.1) — the indistinguishable session-ownership refusal of wmp-transport §4.3.1, `-31000` (Session not found) for a POST and `404` for a GET, never `401`. The proof authenticated the request; the session, not the credential, is what is refused.
+
+**Chain length.** A receiver MUST bound the length of `x5c`. It MUST accept chains of up to 4 certificates (leaf first) and MAY accept more; it refuses a longer chain as for any failed check. A sender SHOULD NOT send more than 4.
+
+**Replay cache.** A receiver MUST reject a `jti` it has already accepted within the `iat` window. The cache lives in the store shared by every instance that serves the session, so that a replay to another instance is detected; an entry is kept for twice the clock-skew tolerance. A receiver whose cache is unavailable refuses the request with HTTP `503` and does not accept the proof unchecked.
+
+**Event streams.** A GET of the event stream of a session that requires per-request proofs is not authenticated by a proof, because a browser `EventSource` cannot send the `Authorization` header. It is authenticated by the stream ticket or cookie of wmp-transport.md Section 4.3.1 instead, and the ticket is issued only against a request whose proof verifies as above.
 
 **When required:** a deployment whose transport carries the credential at TLS (`mtls`) does not need per-request proofs — the TLS certificate IS the per-request credential (§8.7.1). A deployment that terminates TLS without forwarding the client certificate and accepts `x5c`- or `signed_challenge`-authenticated sessions MUST require per-request proofs on every HTTPS request after the session create. The deployment's well-known configuration document SHOULD advertise this requirement (the `security_modes` field already names the transport's modes).
 
@@ -2392,6 +2398,28 @@ Session participants MUST authenticate during or immediately after session creat
 - Bearer tokens MUST have bounded lifetime and appropriate audience restrictions.
 
 Profiles MAY define additional authentication mechanisms. For example, the DID discovery profile (Section 7.5.4) enables authentication via DID Document verification keys using the `signed_challenge` auth type.
+
+#### 8.2.1 Missing and invalid credentials
+
+A responder fails closed on credentials:
+
+- A request on a binding that requires authentication (Section 8.7.1) and carries no credential is refused, with one exception: where the identifier scheme authenticates by challenge-response (Section 4.4.3), a `wmp.session.create` without a credential creates a **pending** session and returns the `challenge`. A pending session accepts only `wmp.session.authenticate`; any other request on it is refused as below, and no flow, message or capability is available on it until authentication succeeds. A pending session that is not authenticated within the challenge's validity is discarded. On HTTPS the response is `401`; on a binding with no HTTP status the JSON-RPC error is `-31002` (Not authorized).
+- A request whose credential does not verify (signature, audience, expiry, issuer, proof, certificate chain) is refused the same way. The responder MUST NOT run it anonymously, as a default principal, or as the subject named by an unverified token.
+- A `wmp.session.create` is refused the same way and no session is created. A create with an `invitation_nonce` follows [wmp-invitation.md](wmp-invitation.md) Section 5.4.
+- A responder with no verifier configured for a credential type (no authorization server for bearer tokens, no trust anchor for `x5c`) refuses credentials of that type.
+
+**Development mode.** A deployment MAY offer a mode that accepts an unverified bearer string as the subject, only when every one of these holds: it is enabled by explicit configuration whose default is off; it logs a warning when it starts and for every session it creates; it is never advertised in the well-known configuration; and it is never used with the `mls` or `mls-optional` security mode, evidence, signing or any capability whose guarantees rest on authentication. A deployment in this mode does not claim conformance.
+
+#### 8.2.2 Trust anchors and the identifiers they vouch for
+
+A deployment configures each trust anchor (for `x5c`, `mtls`, DPoP chains and DID methods) with the identifiers it may vouch for. An entry has one of two forms:
+
+- a **literal prefix**, which matches every identifier that begins with it, character for character (for example `did:web:example.eu:` matches `did:web:example.eu:alice`); or
+- for a DNS-based scheme (`x509:san:dns:`), a **domain entry** `x509:san:dns:example.eu`, which matches the name `example.eu` and every name below it, on a label boundary (`alice.example.eu` matches; `notexample.eu` does not). A wildcard character in an entry has no meaning and is not interpreted.
+
+A principal whose identifier is outside the entries of the anchor that vouches for its credential is refused as in Section 8.2.1. An anchor configured with no entries vouches for nothing. A deployment that deliberately lets every anchor vouch for every identifier states that in its configuration and documentation; it is not the default.
+
+**Gates apply to every principal type.** A deployment that gates bearer principals (an allow-list, a revocation or token-issued-at cutoff, tenant access) gates every other principal type too. A gate whose input a principal cannot carry (a DPoP proof carries no tenant claim and no token issued-at time) takes its value from the configuration of the trust anchor that vouched for the principal (Section 8.2.2), and when that configuration has no value the gate refuses. A gate MUST NOT pass because its input is absent.
 
 ### 8.3 Authorization
 
