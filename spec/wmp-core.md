@@ -918,13 +918,9 @@ Point-to-point messages within a session:
 }
 ```
 
-<<<<<<< HEAD
 **Sender and recipients.** `wmp.sender` MUST equal the participant identifier of the authenticated principal that the session is bound to (Section 8.7.1). A responder that receives a `wmp.message.deliver` whose `wmp.sender` differs refuses it with `-31002` (Not authorized) and does not store or forward it; relays forwarding for another participant follow Section 8.7.3. `to` is a list of participant identifiers (Section 7.4), never session identifiers. Each MUST name a participant of the session; one that does not is refused with `-31008` (Participant not found), and no recipient receives the message.
 
-A responder that only orchestrates flows for its client, with no other participant in the session to deliver to (for example a wallet backend in a `tls` session with the wallet as the only participant), has no recipient for a `wmp.message.deliver`. When such a responder receives a `wmp.message.deliver` **request** (one that carries an `id`) it MUST answer `-31008` (Participant not found) and MUST NOT hand the message to its flow engine; it does not acknowledge it. It handles an inbound `wmp.message.ack` or `wmp.message.status` notification by logging it and counting it in a metric, not by routing it to the flow engine, and sends no response.
-=======
 A responder that only orchestrates flows for its client, with no other participant in the session to deliver to (for example a wallet backend in a `tls` session with the wallet as the only participant), has no recipient for a `wmp.message.deliver`. When such a responder receives a `wmp.message.deliver` **request** (one that carries an `id`) it MUST NOT hand the message to its flow engine and does not acknowledge it. It answers `-31005` (Capability not supported) with `data` `{"unsupported": "messaging"}` when the session did not negotiate `messaging` (Section 3.8.1 and Section 10.3), and `-31008` (Participant not found) when the session negotiated `messaging` and has no recipient. It handles an inbound `wmp.message.ack` or `wmp.message.status` notification by logging it and counting it in a metric, not by routing it to the flow engine, and sends no response.
->>>>>>> origin/main
 
 ### 5.2 Group Messages
 
