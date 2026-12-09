@@ -232,8 +232,13 @@ CURVES = {
               0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFC7634D81F4372DDF581A0DB248B0A77AECEC196ACCC52973,
               0xAA87CA22BE8B05378EB1C71EF320AD746E1D3B628BA79B9859F741E082542A385502F25DBF55296C3A545E3872760AB7,
               0x3617DE4A96262C6F5D9E98BF9292DC29F8F41DBD289A147CE9DA3113B5F0B8C00A60B1CE1D7E819D7A431D7C90EA0E5F, 48),
+    "P-521": (2**521 - 1, -3,
+              0x0051953EB9618E1C9A1F929A21A0B68540EEA2DA725B99B315F3B8B489918EF109E156193951EC7E937B1652C0BD3BB1BF073573DF883D2C34F1EF451FD46B503F00,
+              0x01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409,
+              0x00C6858E06B70404E9CD9E3ECB662395B4429C648139053FB521F828AF606B4D3DBAA14B5E77EFE75928FE1DC127A2FFA8DE3348B3C1856A429BF97E7E31C2E5BD66,
+              0x011839296A789A3BC0045C8A5FB42C7D1BD998F54449579B446817AFBD17273E662C97EE72995EF42640C550B9013FAD0761353C7086A272C24088BE94769FD16650, 66),
 }
-ALG_CURVE_HASH = {"ES256": ("P-256", "sha256"), "ES384": ("P-384", "sha384")}
+ALG_CURVE_HASH = {"ES256": ("P-256", "sha256"), "ES384": ("P-384", "sha384"), "ES512": ("P-521", "sha512")}
 
 
 def b64d(s):
@@ -338,6 +343,19 @@ class AlgorithmVectors(unittest.TestCase):
     def test_unsupported_algorithm_refusal(self):
         p = self.vector("flow-sign-unsupported-algorithm")["input"]["params"]
         self.assertEqual((p["code"], p["data"]), (-31006, {"reason": "unsupported_algorithm"}))
+
+    def test_mldsa_proof_uses_a_listed_algorithm(self):
+        start = self.vector("flow-sign-generate-proof-mldsa-listed")
+        listed = start["input"]["params"]["params"]["proof_types_supported"]["jwt"]["proof_signing_alg_values_supported"]
+        proof = self.vector("flow-sign-result-proof-mldsa")["input"]["params"]["result"]["proof_jwt"]
+        header = json.loads(b64d(proof.split(".")[0]))
+        self.assertEqual(header["alg"], "ML-DSA-65")
+        self.assertIn(header["alg"], listed)
+        self.assertEqual(header["kid"], "Suiu29qbfuaBaR4Ats-c6XQBePB_OpAxAwcTR_0KXVM")
+        self.assertEqual(len(b64d(proof.rsplit(".", 1)[1])), 3309)  # FIPS 204 Table 2
+        # The known answer: the vector's proof JWT is RFC 9964 Appendix A.1's
+        # ML-DSA-65 example JWS, byte for byte.
+        self.assertEqual(hashlib.sha256(proof.encode()).hexdigest(), "bb1a49c32f37f5f750e73fcc6fd7cbd8cf683e8b0270b1420c02e2e63e66bc01")
 
 
 if __name__ == "__main__":
