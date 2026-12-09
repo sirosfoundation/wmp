@@ -44,7 +44,7 @@ These differences matter to a WMP implementation, because the same method name c
 | Evidence encoding | JSON objects ([wmp-evidence.md](wmp-evidence.md) §4) | CBOR evidence bodies, COSE-sealed with a qualified timestamp, hash-chained by `prev` |
 | Addressing | Identifier schemes resolved by well-known configuration | `ebw:` URL plus role, resolved through the European Digital Directory |
 | Message identifiers | Chosen by the sender or relay | 16 random bytes chosen by the sending endpoint; the sending RDS checks they are new |
-| Error codes | -31000 to -31020 | Adds -31100 to -31112 for membership mismatch, stale epoch, commit conflict, unknown or closed session, missing KeyPackage, invalid credential, duplicate message ID, bad time, inactive owner, unknown address, wrong RDS and incomplete evidence |
+| Error codes | -31000 to -31099 (the base and the `wmp` profile; -31021 reserved) | Adds -31100 to -31112 for membership mismatch, stale epoch, commit conflict, unknown or closed session, missing KeyPackage, invalid credential, duplicate message ID, bad time, inactive owner, unknown address, wrong RDS and incomplete evidence |
 
 The consequences for an implementation that supports both WMP and SCC:
 
