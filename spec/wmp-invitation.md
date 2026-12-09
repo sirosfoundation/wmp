@@ -287,7 +287,7 @@ The `participants` field MUST include the inviter's `sender` identifier from the
 The inviter's handler receives the `wmp.session.create` and:
 
 1. Checks `invitation_nonce` against the invitation store.
-2. If the nonce is not found or expired, rejects with error `-31002` (Not authorized) with `data.reason: "invalid_invitation_nonce"`.
+2. If the nonce is not found, rejects with error `-31002` (Not authorized) with `data.reason: "invalid_invitation_nonce"`; if it has expired, with `data.reason: "invitation_expired"` (§5.2).
 3. If valid, consumes (deletes) the nonce from the store.
 4. Proceeds with normal session creation (capability negotiation, security mode selection).
 5. Returns the session create result with `session_id`.
