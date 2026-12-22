@@ -99,10 +99,10 @@ User/Browser                  OS/Platform              Wallet (Passkey Provider)
 **Key derivation:** The wallet derives per-RP credential keys deterministically:
 
 ```
-credential_key = KDF(user_master_key, rpId)
+credential_key = KDF(user_master_key, rpId, alg)
 ```
 
-Where `KDF` is a suitable key derivation function (e.g., HKDF-SHA-256 with `rpId` as the info parameter). This means:
+Where `KDF` is a suitable key derivation function (e.g., HKDF-SHA-256 with `rpId` and the COSE identifier `alg` of the key's algorithm in the info parameter). This means:
 - No per-RP key storage is needed — the wallet backend can reconstruct the public key from `rpId` and the user's master key.
 - No prior registration with the RP is required.
 - Each RP gets a unique, unlinkable credential.
@@ -405,10 +405,10 @@ The WMP session between RP and wallet backend MUST use at least TLS 1.3:
 When the wallet acts as a passkey provider:
 
 - The `user_master_key` used for per-RP key derivation MUST be stored in a secure enclave, HSM, or equivalent tamper-resistant hardware.
-- Key derivation MUST use a KDF with domain separation: `HKDF-SHA-256(ikm=user_master_key, salt=<empty>, info="wmp-webauthn:" || rpId)`.
-- The derived credential key pair uses an algorithm of the registry in [wmp-core.md](wmp-core.md) §5.4a, as the `pubKeyCredParams` `alg` is the COSE identifier of that algorithm (for example `-7` for `ES256` or `-257` for `RS256`, whether or not §5.4a lists the number). When the wallet receives a `navigator.credentials.create()` request, it chooses by its own preference order among the algorithms that the relying party lists in `pubKeyCredParams` and that it implements (RECOMMENDED: ES256 / P-256; ES384 / P-384 where the platform supports it); when none qualifies, it refuses the creation with `NotSupportedError` and MUST NOT fall back to an algorithm the relying party did not list. A `navigator.credentials.get()` request carries no algorithm list, so a credential that the wallet derives on demand in that flow uses an algorithm of its own choosing from the registry that the relying party can verify; a relying party that must verify the assertion itself registers the credential through `create()` first.
+- Key derivation MUST use a KDF with domain separation: `HKDF-SHA-256(ikm=user_master_key, salt=<empty>, info="wmp-webauthn:" || rpId || ":" || alg)`, with `alg` the COSE identifier of the credential's algorithm in decimal (for example `-7`). Each pair of `rpId` and `alg` has its own key pair.
+- The derived credential key pair uses an algorithm of the registry in [wmp-core.md](wmp-core.md) §5.4a, as the `pubKeyCredParams` `alg` is the COSE identifier of that algorithm (for example `-7` for `ES256` or `-257` for `RS256`, whether or not §5.4a lists the number). When the wallet receives a `navigator.credentials.create()` request, it chooses the first entry of the relying party's ordered `pubKeyCredParams` that it implements, as WebAuthn's `authenticatorMakeCredential` does (the wallet's own preference applies only where the relying party leaves the choice open, for example in the `get()` case below; RECOMMENDED: ES256 / P-256; ES384 / P-384 where the platform supports it); when none qualifies, it refuses the creation with `NotSupportedError` and MUST NOT fall back to an algorithm the relying party did not list. A `navigator.credentials.get()` request carries no algorithm list, so a credential that the wallet derives on demand in that flow uses an algorithm of its own choosing from the registry that the relying party can verify, and the credential ID of that algorithm (below); a relying party that must verify the assertion itself registers the credential through `create()` first.
 - The passkey provider MUST verify `rpId` against the calling origin before signing — this is enforced by the platform's WebAuthn API but implementations MUST NOT bypass it.
-- Credential IDs MUST be opaque and unlinkable across RPs. RECOMMENDED: `credential_id = HMAC-SHA-256(user_master_key, rpId)` (deterministic, no storage needed).
+- Credential IDs MUST be opaque and unlinkable across RPs. RECOMMENDED: `credential_id = HMAC-SHA-256(user_master_key, rpId || ":" || alg)` with `alg` as above (deterministic, no storage needed). The ID therefore names the algorithm, so a later assertion finds the same key pair.
 
 ### 7.7 Timing
 
@@ -461,15 +461,19 @@ The `user_handle` in `webauthn_binding` is OPTIONAL. RPs that want to minimize i
 ```
 1. Register as platform passkey provider (OS-specific API)
 2. On getAssertion(rpId, challenge):
-   a. Derive credential key: key = KDF(user_master_key, rpId)
-   b. Derive credential ID: id = HMAC-SHA-256(user_master_key, rpId)
+   a. Choose alg: the one whose credential ID (b) matches an entry
+      of allowCredentials; with none, the wallet's own choice from the
+      registry
+   b. Derive credential ID: id = HMAC-SHA-256(user_master_key, rpId || ":" || alg)
+      and credential key: key = KDF(user_master_key, rpId, alg)
    c. Prompt user for gesture (biometric/PIN)
    d. Sign authenticatorData || SHA-256(clientDataJSON)
       with the derived private key
    e. Return assertion with credential_id, signature,
       authenticatorData, clientDataJSON
 3. Public key export (for RP registration, if needed):
-   a. On create() for an rpId, derive the same key pair
+   a. On create() for an rpId, derive the key pair of the first
+      pubKeyCredParams entry the wallet implements
    b. Return public key in attestation response
    c. No server-side storage needed — key is deterministic
 ```
