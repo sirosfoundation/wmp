@@ -3506,5 +3506,100 @@
   },
   "expected_response": null,
   "notes": "Mirrors flow-vci-complete-encrypted-blind with P-384 keys: RFC 9449 permits ES384 DPoP proofs, and the proof's alg follows the AS's dpop_signing_alg_values_supported. The server relayed the issuer's JWE unread, so credentials[] entries carry no credential value."
+ },
+ {
+  "id": "flow-oid4vp-verifier-trust-permit",
+  "description": "trust_evaluated of an oid4vp flow with the verifier trust decision permit (OpenID4x 3.2.2.1).",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.progress",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001",
+    "step": "trust_evaluated",
+    "payload": {
+     "verifier_trust_evaluated": true,
+     "verifier_trust": "permit"
+    }
+   }
+  },
+  "notes": "The wallet may show the request for consent only after this progress, on this flow, in this session. A trust_evaluated without verifier_trust, or on another flow, is not a permit."
+ },
+ {
+  "id": "flow-oid4vp-verifier-trust-deny",
+  "description": "trust_evaluated of an oid4vp flow with the decision deny (OpenID4x 3.2.2.1).",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "method": "wmp.flow.progress",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4"
+    },
+    "flow_id": "flow-vp-001",
+    "step": "trust_evaluated",
+    "payload": {
+     "verifier_trust_evaluated": true,
+     "verifier_trust": "deny"
+    }
+   }
+  },
+  "notes": "No consent step and no match or sign sub-flow follows; the orchestrator ends the flow as for a refusal (3.2.6): access_denied to the verifier and a terminal wmp.flow.error -31006 data.reason rejected on the flow."
+ },
+ {
+  "id": "flow-match-start-with-transaction-data",
+  "description": "match start carries the transaction entries and the request values the sign sub-flow will repeat (OpenID4x 3.3.1, 3.2.5).",
+  "conformance_level": "flows",
+  "input": {
+   "jsonrpc": "2.0",
+   "id": "match-002",
+   "method": "wmp.flow.start",
+   "params": {
+    "wmp": {
+     "version": "0.1",
+     "session_id": "ses-a1b2c3d4",
+     "sender": "x509:san:dns:orchestrator.example.com"
+    },
+    "flow_type": "match",
+    "flow_id": "flow-vp-001-match",
+    "params": {
+     "parent_flow_id": "flow-vp-001",
+     "dcql_query": {
+      "credentials": [
+       {
+        "id": "pay",
+        "format": "dc+sd-jwt",
+        "meta": {
+         "vct_values": [
+          "urn:eudi:sca:payment:1"
+         ]
+        }
+       }
+      ]
+     },
+     "nonce": "bUtJdjJESWdmTWNjb011YQ",
+     "audience": "x509_san_dns:shop.example.com",
+     "response_mode": "direct_post",
+     "transaction_data": [
+      {
+       "raw": "eyJ0eXBlIjoidXJuOmV1ZGk6c2NhOnBheW1lbnQ6MSIsImNyZWRlbnRpYWxfaWRzIjpbInBheSJdLCJwYXlsb2FkIjp7InRyYW5zYWN0aW9uX2lkIjoidHgtMDAwMSJ9fQ",
+       "type": "urn:eudi:sca:payment:1",
+       "credential_ids": [
+        "pay"
+       ],
+       "payload": {
+        "transaction_id": "tx-0001"
+       }
+      }
+     ]
+    }
+   }
+  },
+  "notes": "The wallet derives what it shows from raw, records nonce, audience, response_mode and the ordered raw entries, and refuses a later sign_presentation of the same parent_flow_id in which any of them differs. select_credentials is not the approval of the transaction (3.2.3.1, 3.2.5 requirement 5)."
  }
 ]
