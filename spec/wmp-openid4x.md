@@ -3,8 +3,8 @@
 ## Wallet Messaging Protocol — OpenID for Verifiable Credentials Profile
 
 **Status:** Draft  
-**Version:** 0.1.0  
-**Date:** 2026-04-29
+**Version:** 0.2.0\
+**Date:** 2026-12-22
 
 ## 1. Introduction
 
@@ -866,6 +866,7 @@ The members below are optional extension members in the sense of WMP Core Sectio
 | `verifier_jwk_thumbprint` | `sign` params (`sign_presentation`) | string | 7.2 | 0.1.0 |
 | `verifier_session_id` | `sign` params (`sign_presentation`) | string | 7.3 | 0.1.0 |
 | `verified_request` | `sign` params (`sign_presentation`); matching request params; `credential_selection` progress payload | object | 7.5 | 0.1.0 |
+| `request_object` | `verified_request` | string | 7.5.1 | 0.2.0 |
 | `credential_response_encryption` | `sign` params (`generate_proof`) | object | 7.6 | 0.1.0 |
 | `crv_values_supported` | `credential_response_encryption` in `sign` params (`generate_proof`) | string[] | 3.1.5.1, 7.6 | 0.1.0 |
 | `jwe`, `deferred` | `sign` params (`decrypt_credential_response`) | string, boolean | 7.6 | 0.1.0 |
@@ -937,6 +938,7 @@ The OpenID4VP request as the orchestrator validated it. It is built once per flo
 | `signed` | Boolean. `true` only when `signature_verification` is `"verified"`. A receiver that does not know the member reads the request as not signed. |
 | `signature_verification` | `"verified"`, `"deferred"` or `"none"`. |
 | `client_metadata` | The verifier's `client_metadata`, verbatim, as in Section 7.1. Omitted when the request had none. |
+| `request_object` | OPTIONAL. The exact compact JWS of the signed OpenID4VP Request Object (Section 7.5.1). |
 
 `signature_verification` states only what the orchestrator itself established: that the request object's signature verified against a key the `client_id` scheme binds to `client_id`.
 
@@ -965,6 +967,20 @@ The OpenID4VP request as the orchestrator validated it. It is built once per flo
 ```
 
 A `did:web:verifier.example.com` request with no verifier policy decision point gives `"signed": false, "signature_verification": "deferred"`; a `redirect_uri` request gives `"signed": false, "signature_verification": "none"`.
+
+#### 7.5.1 `verified_request.request_object`
+
+A wallet may need to verify the original request and show the transaction before the user chooses which queries to answer. The orchestrator can supply that evidence in `match` without a second fetch of a potentially single-use `request_uri`.
+
+The orchestrator MAY include `request_object` when `signed` is `true` and it verified a compact JWS. It MUST preserve the exact JWS string, including the original encoded header, payload and signature. For an encrypted Request Object this is the inner signed JWS after decryption. For unsigned requests, deferred verification or other serializations the orchestrator MUST omit the member. The orchestrator MUST apply the `transaction_data` capability check (Section 2.3) before forwarding a Request Object containing transaction data, including in `match`.
+
+A wallet that uses this member for independent verification MUST perform the following checks.
+
+1. Before reporting a match, validate the Request Object against the original invocation under OpenID4VP, including the signature, client identifier binding, audience and time checks that apply. Require the verifier trust result of Section 7.5. Check the supplied DCQL query and request context against the verified request.
+2. Before sending `select_credentials` with `consent: true`, show the disclosure and any applicable transactions derived from the verified request and obtain the user’s approval. Decode transaction entries from their original strings (Section 3.2.5). Bind the user's exact choices and the verified request to the session and parent flow. Only the decision and query IDs of Section 3.2.3.1 leave the wallet in this action.
+3. Before signing, require the same session, parent flow and identical Request Object. Check the signing parameters against the verified request, including nonce, audience, response mode, applicable encryption recipient and state, and the complete ordered sequence of `transaction_data[].raw` strings. The sign request cannot grant or widen consent.
+
+On a failed check the wallet MUST stop without signing. The existing match and sign failure rules apply (Sections 3.3.2, 3.2.5 and 3.2.6). A wallet whose policy requires independent verification MUST decline if it lacks the evidence to perform it. Other wallets can ignore this member under WMP Core Section 9.5.
 
 ### 7.6 Credential response encryption (OID4VCI)
 
