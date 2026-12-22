@@ -726,6 +726,7 @@
     "flow_id": "flow-vp-001-sign",
     "params": {
      "action": "sign_presentation",
+     "verifier_trust": "permit",
      "nonce": "bUtJdjJESWdmTWNjb011YQ",
      "audience": "x509_san_dns:shop.example.com",
      "parent_flow_id": "flow-vp-001",
@@ -1248,6 +1249,7 @@
       "params": {
        "parent_flow_id": "flow-vp-001",
        "action": "sign_presentation",
+       "verifier_trust": "permit",
        "nonce": "n-1",
        "audience": "https://verifier.example.com"
       }
@@ -1359,6 +1361,7 @@
       "flow_id": "flow-vp-001-match",
       "params": {
        "parent_flow_id": "flow-vp-001",
+       "verifier_trust": "permit",
        "dcql_query": {
         "credentials": [
          {
@@ -3569,6 +3572,7 @@
     "flow_id": "flow-vp-001-match",
     "params": {
      "parent_flow_id": "flow-vp-001",
+     "verifier_trust": "permit",
      "dcql_query": {
       "credentials": [
        {
