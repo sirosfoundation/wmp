@@ -410,10 +410,22 @@ The `oid4vp` flow is a *verifier-initiated* credential query: the verifier speci
 | `parsing_request` | Parsing the authorization request | — |
 | `request_parsed` | Request parsed | `verifier_info`: verifier metadata, `presentation_definition`: requirements |
 | `evaluating_trust` | Evaluating trust for verifier | — |
-| `trust_evaluated` | Trust evaluation complete | `trust_info`: trust evaluation result |
+| `trust_evaluated` | Trust evaluation complete | `trust_info`: trust evaluation result; `verifier_trust`: the decision of Section 3.2.2.1 |
 | `matching_credentials` | Matching credentials against requirements | — |
-| `awaiting_consent` | Waiting for user to select credentials and consent to disclosure | `matched_credentials`: matching credentials, `requested_claims`: claims requested |
+| `awaiting_consent` | Waiting for user to select credentials and consent to disclosure | `matched_credentials`: matching credentials, `requested_claims`: claims requested, `transaction_data`: the request's transaction entries (Section 3.2.5), when it carries any; `verifier_trust`: `permit` (Section 3.2.2.1) |
 | `generating_presentation` | Generating VP token | — |
+
+#### 3.2.2.1 The Verifier Trust Decision
+
+The `trust_evaluated` progress of an `oid4vp` flow carries `verifier_trust` with the value `permit` or `deny` next to `verifier_trust_evaluated` `true` (Section 7.4). It is the orchestrator's decision on the verifier of this request: `permit` when the verifier trust evaluation allowed it, `deny` when it did not. A check that ran is not a permit, so `verifier_trust_evaluated` alone never is one.
+
+- The orchestrator MUST send `trust_evaluated` with `verifier_trust` `permit` before it sends `awaiting_consent` or starts a `match` or `sign` sub-flow of the flow. On `deny` it sends no consent step and starts no sub-flow; it ends the flow as for a refusal (Section 3.2.6): `access_denied` to the verifier with the request's `state` and no `error_description`, and the terminal `wmp.flow.error` with code `-31006` and `data.reason` `rejected` on the flow.
+- The orchestrator repeats `verifier_trust` `permit` in the payload of every `awaiting_consent` progress and in the params of every `match` and `sign_presentation` start of the flow, because a wallet that resumes after a gap in the event buffer is guaranteed only the latest progress of an active flow (WMP Core Sections 4.5.3 and 6.2.1) and may have missed the `trust_evaluated`. It never sends `deny` in those places: a `deny` ends the flow.
+- The wallet treats the flow as undecided until it has seen `verifier_trust` `permit` on a `trust_evaluated` or `awaiting_consent` progress of that flow, or in the params of a `match` or `sign_presentation` start whose `parent_flow_id` is that flow, in that session. A message of another flow or session, one without `verifier_trust`, and one with another value are not a permit, and the wallet infers none from later progress; silence is not one either. While undecided the wallet MUST NOT send `select_credentials` with `consent` `true`, MUST NOT show the request as ready for consent, and MUST refuse a `match` or `sign` sub-flow of the flow as in Section 3.2.6. On `deny` it shows no consent.
+- The `verified_request` member (Section 7.5) carries no trust verdict and does not replace the decision: for the x509 `client_id` schemes the binding of the certificate to the `client_id` belongs to the trust evaluation, not to the signature check.
+- A `zkp_req` presentation needs the decision and the checks of Section 7.5 together: a permit does not make a `deferred` or missing `signed` acceptable.
+
+This section does not say what the orchestrator evaluated. A wallet that must verify the request object itself needs that object, which this section does not define.
 
 #### 3.2.3 Actions
 
@@ -462,6 +474,8 @@ Each element of `selections` has exactly this member, REQUIRED:
 
 The wallet records the user's selection when it sends this action, keyed on the `flow_id` of the `oid4vp` flow. Every later message about the selection names that flow (`parent_flow_id` of the `match` and `sign_presentation` flows), so the protocol carries no other key for it, and the wallet trusts only its own record.
 
+**Consent is not the authorization of a transaction.** `select_credentials` records the decision to disclose. When the request carries `transaction_data`, it is never the user's approval of the transaction: that approval is given to the displayed transaction (Section 3.2.5, requirement 5), and a wallet MUST NOT sign before it has it. Choosing an account or a credential does not authorize a payment.
+
 The orchestrator learns that the user consented, and for which of the verifier's own query ids. It does not learn which credential the user chose for a query, how many credentials could answer it, or which claims are disclosed.
 
 **The wallet bounds disclosure.** The wallet MUST disclose, for each selected `query_id`, no more than the query asks for: the claims named by that credential query, honouring its `claim_sets`, and the claims that the format requires to make the presentation verifiable. The user MAY narrow the disclosure in the wallet, never widen it. The orchestrator does not receive claim names in this action and therefore does not check them; the check of which claims a presentation may carry is the wallet's (Section 6.2).
@@ -501,6 +515,7 @@ To obtain the VP token the orchestrator starts a nested `sign` flow with `action
 | `verifier_session_id` | string | OPTIONAL | The verifier's session identifier. See Section 7.3. |
 | `response_mode` | string | OPTIONAL | The `response_mode` of the verifier's request. Required for a request that carries `transaction_data` (EC TS12 puts it in the key binding JWT). |
 | `transaction_data` | object[] | OPTIONAL | The request's transaction data, one entry per element of the verifier's array, in the verifier's order. Only present for a wallet that offered the `transaction_data` capability. |
+| `verifier_trust` | string | REQUIRED | `permit`, repeated from Section 3.2.2.1 |
 
 A `sign_presentation` carries no selection. The wallet answers from the selection it recorded for `parent_flow_id` (Section 3.2.3.1). A wallet that has no recorded `select_credentials` with `consent` `true` for that flow MUST fail the sub-flow with a `wmp.flow.error` (not `rejected`).
 
@@ -527,6 +542,7 @@ Each `transaction_data` entry has these members:
     "flow_id": "flow-vp-001-sign",
     "params": {
       "action": "sign_presentation",
+      "verifier_trust": "permit",
       "nonce": "bUtJdjJESWdmTWNjb011YQ",
       "audience": "x509_san_dns:shop.example.com",
       "parent_flow_id": "flow-vp-001",
@@ -550,6 +566,9 @@ Each `transaction_data` entry has these members:
 2. **Do not trust the decoded members.** The wallet MUST decode `raw` itself, and use that, not `type`, `credential_ids` or `payload` as sent, to validate and to display. The other members are an aid, and a wallet MUST refuse an entry whose members disagree with what `raw` decodes to. Otherwise a compromised orchestrator could show one transaction and bind another.
 3. **Fail closed.** The wallet MUST fail the sub-flow, and show the user why, if it cannot validate an entry, cannot compute a requested hash, or does not support an entry's `type`. OID4VP requires an error for even one unrecognized transaction data type. It MUST NOT answer with a presentation that omits the hashes.
 4. **Format.** EC TS12 version 1.0.1 covers SD-JWT VC only. For another credential format the wallet MUST fail the sub-flow rather than present without binding the transaction.
+
+5. **Approve the transaction before signing.** The user approves the transaction as displayed from `raw` (requirement 2), either on the screen of the selection, when the wallet received the entries before it (the `match` start of Section 3.3.1 or the `awaiting_consent` payload of Section 3.2.2), or when this sub-flow starts. The wallet MUST NOT sign on silence or on the `select_credentials` consent alone. When the user declines, it ends the sub-flow as in Section 3.2.6.
+6. **Sign the request that was shown.** The wallet records the ordered `raw` entries the user approved from the `match` start or the `awaiting_consent` payload, and `nonce`, `audience`, `response_mode` and `response_encryption` from the `match` start when it has one. It refuses a `sign_presentation` of the same `parent_flow_id` in which any recorded value differs, as in Section 3.2.6: an entry changed, added, omitted or reordered, or a `sign_presentation` that carries entries when none were approved. An approval of one set of entries is never reused for another. The orchestrator MUST send the same values at every point.
 
 The sub-flow completes with the VP token as in Section 3.1.5. The wallet is responsible for the remaining requirements of EC TS12 (display of the transaction, the `amr` claim, `jti`, logging); they are not carried in this protocol.
 
@@ -600,6 +619,9 @@ The `match` flow type lets an orchestrator ask the wallet whether it can satisfy
 | `parent_flow_id` | string | REQUIRED | The `oid4vp` flow this flow belongs to (as for the `sign` sub-flows, Section 3.1.5) |
 | `dcql_query` | object | REQUIRED | The verifier's DCQL query, as validated by the orchestrator |
 | `client_metadata`, `verified_request` | object | OPTIONAL | The request context of Sections 7.1 and 7.5, with the same meaning as in the `sign_presentation` params |
+| `verifier_trust` | string | REQUIRED | `permit`, repeated from Section 3.2.2.1 |
+| `nonce`, `audience`, `response_mode`, `response_encryption` | string, string, string, object | OPTIONAL | The members of the same names in the `sign_presentation` params (Sections 3.2.5 and 7.7), with the same values the orchestrator will send there. The wallet records them (Section 3.2.5, requirement 6) |
+| `transaction_data` | object[] | OPTIONAL | The request's transaction entries, as in Section 3.2.5. REQUIRED when the request carries transaction data and the wallet offered the `transaction_data` capability, so that a wallet can show the transaction with the selection; the wallet derives what it shows from `raw` (Section 3.2.5, requirement 2) |
 
 The start carries only data that originates from the verifier request. It carries nothing about the wallet.
 
@@ -827,7 +849,7 @@ verifier-agent                   user-wallet
 
 ### 6.1 Issuer/Verifier Trust
 
-Before presenting credentials or accepting issued credentials, implementations MUST evaluate trust in the counterparty. The `trust_evaluated` progress step provides trust evaluation results. Implementations SHOULD NOT auto-accept credentials from untrusted issuers or auto-disclose credentials to untrusted verifiers.
+Before presenting credentials or accepting issued credentials, implementations MUST evaluate trust in the counterparty. The `trust_evaluated` progress step provides trust evaluation results. Implementations SHOULD NOT auto-accept credentials from untrusted issuers. A wallet MUST NOT disclose credentials to a verifier unless it has seen the permit of Section 3.2.2.1 for the flow.
 
 ### 6.2 Selective Disclosure
 
@@ -871,9 +893,11 @@ The members below are optional extension members in the sense of WMP Core Sectio
 | `jwe`, `deferred` | `sign` params (`decrypt_credential_response`) | string, boolean | 7.6 | 0.1.0 |
 | `credential_response_encrypted` | `oid4vci` completion result | boolean | 3.1.4, 7.6 | 0.1.0 |
 | `context` | `trust_evaluated` progress payload (when `verifier_trust_evaluated` is `true`) | object | 7.4 | 0.1.0 |
+| `verifier_trust` | `trust_evaluated` progress payload of an `oid4vp` flow (`permit` or `deny`); `awaiting_consent` payload, `match` start params and `sign` params (`sign_presentation`), `permit` only | string | 3.2.2.1, 7.4 | 0.1.0 |
+| `nonce`, `audience`, `response_mode` | `match` start params | string | 3.3.1 | 0.1.0 |
 | `response_mode` | `sign` params (`sign_presentation`) | string | 3.2.5 | 0.1.0 |
-| `transaction_data` | `sign` params (`sign_presentation`) | object[] | 3.2.5 (gated by the `transaction_data` capability) | 0.1.0 |
-| `response_encryption` | `sign` params (`sign_presentation`, `response_mode` `direct_post.jwt` only) | object | 7.7 | 0.1.0 |
+| `transaction_data` | `sign` params (`sign_presentation`); `match` start params; `awaiting_consent` progress payload | object[] | 3.2.5, 3.3.1 (gated by the `transaction_data` capability) | 0.1.0 |
+| `response_encryption` | `sign` params (`sign_presentation`, `response_mode` `direct_post.jwt` only); `match` start params | object | 3.3.1, 7.7 | 0.1.0 |
 | `state` | `sign` params (`sign_presentation`, together with `response_encryption`) | string | 7.7 | 0.1.0 |
 | `response_jwe` | `sign` result (`sign_presentation`, `response_mode` `direct_post.jwt` only) | string | 7.7 | 0.1.0 |
 | `credentials[].notification_id`, `notification_endpoint` | `oid4vci` completion result | string | 3.1.4, 3.4 | 0.1.0 |
@@ -910,7 +934,7 @@ The verifier-assigned identifier of this presentation session. A ZK pseudonym's 
 
 ### 7.4 `context` (verifier trust result)
 
-When the engine evaluates verifier trust, the `verifier_trust_evaluated` flow progress (a `trust_evaluated` step whose payload has `verifier_trust_evaluated: true`) MAY carry `context`, containing only `verifier_ids` from the PDP response (omitted if none): a list of `{verifier_id_type, verifier_id, basis?}`, present only when the PDP policy enables it and the identifier was verified. Wallets read the verifier identifier for pseudonym derivation from it. For `x509_san_dns` the value is the bare lower-case DNS name, so the wallet forms the `x509_san_dns:<dns>` prefix itself; semantic ids already carry the `semantic_id:` prefix. Cache hits carry the same context as fresh evaluations.
+When the engine evaluates verifier trust, the `verifier_trust_evaluated` flow progress (a `trust_evaluated` step whose payload has `verifier_trust_evaluated: true`) carries `verifier_trust` (`permit` or `deny`, Section 3.2.2.1) and MAY carry `context`, containing only `verifier_ids` from the PDP response (omitted if none): a list of `{verifier_id_type, verifier_id, basis?}`, present only when the PDP policy enables it and the identifier was verified. Wallets read the verifier identifier for pseudonym derivation from it. For `x509_san_dns` the value is the bare lower-case DNS name, so the wallet forms the `x509_san_dns:<dns>` prefix itself; semantic ids already carry the `semantic_id:` prefix. Cache hits carry the same context as fresh evaluations.
 
 - The sender MUST NOT forward any other member of the PDP context (such as `reason` or `trust_metadata`), and omits `context` entirely when there are no `verifier_ids`.
 - `verifier_id_type` is an opaque string; `basis` says how the identifier was verified.
